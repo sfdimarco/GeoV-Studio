@@ -2263,11 +2263,12 @@
         <button class="t-btn" id="code-play-btn" title="play / pause the sketch">⏸</button>
         <button class="t-btn" id="code-fwd-btn" title="one frame on">▶</button>
         <button class="t-btn" id="code-last-btn" title="jump to the end">⏭</button>
+        <button class="tlb-btn" id="code-joins-btn" title="check every frame for parts that came apart">🔗 JOINS</button>
         <span id="code-time">0.0s</span>
       </div>
       <div id="code-timebar"></div>
       <div id="tinker"><div id="tinker-title">🎛 TINKER — drag a slider, the code changes itself</div><div id="tinker-rows"></div></div>
-      <div id="code-hint"><b>t</b> = time in seconds · <b>clear()</b> = see-through background (layers over your movie!) · tap any <b>glowing number</b> in the code to get a slider · canvas is <b>1280 × 720</b></div>
+      <div id="code-hint"><b>t</b> = time in seconds · <b>clear()</b> = see-through background (layers over your movie!) · tap any <b>glowing number</b> in the code to get a slider · <b>pin('hat on head', x, y)</b> = call it once while drawing the hat and once while drawing the head, then 🔗 JOINS finds where they come apart · canvas is <b>1280 × 720</b></div>
     </div>
   </div>
 </div>
@@ -8961,6 +8962,7 @@ function ensureCodeInstance(m) {
         p.clear();
         p.t = 0; p.frame = 0;
         p.wanderTake = o => wanderTake(m, p, o);   // SAY IT: the take this clip carries
+        p.__pins = []; p.pin = (label, x, y, ctx) => addPin(p, label, x, y, ctx);   // 🔗 JOINS
         if (/random|shuffle/i.test(srcKey)) p.randomSeed((m.seed || 1) * 9973);   // random() at the very top of a sketch
         // 🚧 caution tape on giant canvases: clamp createCanvas/resizeCanvas so a
         // typo like createCanvas(99999, 99999) can't take down the whole studio
@@ -9130,7 +9132,7 @@ function renderCodeFrame(m, srcT, cam, motion) {
   try {
     if (m._guardReset && m._guardReset.fn) m._guardReset.fn();
     inst.t = Math.max(0, srcT);
-    inst.frame = f;
+    inst.frame = f; inst.__pins = [];
     try { inst.randomSeed((m.seed || 1) * 9973 + f); inst.noiseSeed(m.seed || 1); } catch (e) {}
     inst._setProperty('frameCount', f);            // redraw() adds one, so the first frame is 1, as in p5
     inst.millis = () => inst.t * 1000; inst.deltaTime = 1000 / FPS;
@@ -9140,6 +9142,70 @@ function renderCodeFrame(m, srcT, cam, motion) {
   const c = inst.drawingContext && inst.drawingContext.canvas;
   if (c) c.__hard = c.width <= 320 || inst.drawingContext.imageSmoothingEnabled === false;   // a tiny canvas, or a sketch that asked with noSmooth()
   return c || codeErrorCard(m);
+}
+
+// 🔗 JOINS — a drawing usually breaks where two parts should touch: a hat off a head, a boat off the water.
+// The sketch calls pin(label, x, y) once from EACH part, in that part's own space. Two pins with one label
+// are one join, so they should land on the same spot. A part that is meant to fly off just stops pinning.
+const JOIN_SLACK = 10;   // px two pins may sit apart, on the 1280×720 picture, before the join counts as open
+function addPin(p, label, x, y, ctx) {
+  if (p.__pins.length >= 2000) return;
+  const q = (ctx || p.drawingContext).getTransform();
+  p.__pins.push({ label: String(label).slice(0, 60), x: q.a * x + q.c * y + q.e, y: q.b * x + q.d * y + q.f });
+}
+// the joins of the frame just drawn: label → its widest pair. A pin with no real place is as open as it gets.
+function frameJoins(m) {
+  const by = new Map();
+  for (const q of (m._p5 && m._p5.__pins) || []) { if (!by.has(q.label)) by.set(q.label, []); by.get(q.label).push(q); }
+  const out = [];
+  for (const [label, ps] of by) {
+    let gap = 0, a = ps[0], b = ps[0];
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const d = Math.hypot(ps[i].x - ps[j].x, ps[i].y - ps[j].y), g = isFinite(d) ? d : Infinity;
+      if (g > gap) { gap = g; a = ps[i]; b = ps[j]; }
+    }
+    out.push({ label, sides: ps.length, gap, a, b });
+  }
+  return out;
+}
+// draws frames [from, to) and folds what it sees into acc, so a long clip can be checked a little at a time
+function joinScan(m, from, to, acc) {
+  acc = acc || { frames: 0, joins: Object.create(null), err: null };
+  for (let f = from; f < to && !acc.err; f++) {
+    renderCodeFrame(m, f / FPS + 1e-6); acc.frames++;
+    if (m._err) { acc.err = m._err; break; }
+    for (const j of frameJoins(m)) {
+      const r = acc.joins[j.label] || (acc.joins[j.label] = { paired: 0, open: 0, gap: 0, frame: f });
+      if (j.sides > 1) r.paired++;
+      if (j.gap > JOIN_SLACK) r.open++;
+      if (j.gap > r.gap) { r.gap = j.gap; r.frame = f; }
+    }
+  }
+  return acc;
+}
+function joinReport(acc) {
+  const all = Object.entries(acc.joins).map(([label, r]) => ({ label, ...r }));
+  const open = all.filter(r => r.open).sort((a, b) => b.gap - a.gap), lone = all.filter(r => !r.paired);
+  let say;
+  if (acc.err) say = acc.err;
+  else if (!all.length) say = "🔗 nothing is pinned yet — call pin('hat on head', x, y) once while you draw the hat, and once while you draw the head";
+  else if (open.length) say = `🔗 "${open[0].label}" comes apart — ${isFinite(open[0].gap) ? Math.round(open[0].gap) + ' px' : 'one side has no real place'} at ${(open[0].frame / FPS).toFixed(2)}s · ${open.length} of ${all.length} joins open`;
+  else if (lone.length) say = `🔗 "${lone[0].label}" has only one side pinned — pin it from the other part too, with the same words`;
+  else say = `✅ ${all.length === 1 ? 'the join holds' : 'all ' + all.length + ' joins hold'} · checked ${acc.frames} frames`;
+  return { ok: !acc.err && all.length > 0 && !open.length && !lone.length, say, open, lone, all, frames: acc.frames };
+}
+function drawJoinMarks(g, m) {
+  for (const j of frameJoins(m)) {
+    if (!(j.gap > JOIN_SLACK) || !isFinite(j.gap)) continue;
+    const x = (j.a.x + j.b.x) / 2, y = (j.a.y + j.b.y) / 2, rad = Math.max(30, j.gap / 2 + 20);
+    g.save(); g.lineCap = 'round';
+    for (const [c, w] of [['#000', 13], ['#FFD600', 7]]) {
+      g.strokeStyle = c; g.lineWidth = w;
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(j.a.x, j.a.y); g.lineTo(j.b.x, j.b.y); g.stroke();
+    }
+    g.restore();
+  }
 }
 
 // ── studio UI ──
@@ -9393,7 +9459,10 @@ $('code-play-btn').addEventListener('click', () => {
 function codeTick() {
   if (!codeS.open) return;
   const m = codeMedia();
-  if (m) {
+  let J = codeS.joins;
+  if (J && (!m || J.id !== m.id || (J.key && J.key !== m._p5code))) J = joinsOff();   // the code changed: the old answer is about another drawing
+  if (m && J && !J.report) joinsStep(m, J);
+  else if (m) {
     const dur = Math.max(0.1, m.duration);
     let t;
     if (codeS.playing) {
@@ -9403,13 +9472,42 @@ function codeTick() {
     const cx = $('code-preview').getContext('2d');
     cx.clearRect(0, 0, CODE_W, CODE_H);
     cx.drawImage(cnv, 0, 0, CODE_W, CODE_H);
+    if (J && !m._err) drawJoinMarks(cx, m);            // on this preview only, never in an export
     $('code-time').textContent = t.toFixed(1) + 's / ' + +m.duration.toFixed(2) + 's';
     const errBox = $('code-error');
     if (m._err) { errBox.textContent = m._err; errBox.className = 'bad'; }
+    else if (J) { errBox.textContent = J.report.say; errBox.className = J.report.ok ? 'good' : 'bad'; }
     else { errBox.textContent = '✅ running · t = ' + t.toFixed(1); errBox.className = 'good'; }
   }
   codeS.raf = requestAnimationFrame(codeTick);
 }
+
+function joinsOff() { codeS.joins = null; $('code-joins-btn').textContent = '🔗 JOINS'; return null; }
+// one slice of the check per screen refresh, so the page never freezes and the kid sees it flick through
+function joinsStep(m, J) {
+  const n = Math.max(1, Math.round(m.duration * FPS)), t0 = performance.now();
+  do {
+    J.acc = joinScan(m, J.at, J.at + 1, J.acc); J.at++;
+    if (J.key && J.key !== m._p5code) { joinsOff(); return; }   // edited halfway through
+    J.key = m._p5code;
+  } while (J.at < n && !J.acc.err && performance.now() - t0 < 30);
+  const cx = $('code-preview').getContext('2d');
+  cx.clearRect(0, 0, CODE_W, CODE_H);
+  if (m._p5 && !m._err) { cx.drawImage(m._p5.drawingContext.canvas, 0, 0, CODE_W, CODE_H); drawJoinMarks(cx, m); }
+  $('code-error').textContent = `🔗 checking frame ${J.at} of ${n}`; $('code-error').className = '';
+  if (J.at < n && !J.acc.err) return;
+  J.report = joinReport(J.acc);
+  if (J.report.open.length) codeS.t0 = J.report.open[0].frame / FPS + 1e-6;   // stop on the worst one
+  $('code-joins-btn').textContent = '🔗 HIDE';
+}
+$('code-joins-btn').addEventListener('click', () => {
+  const m = codeMedia(); if (!m) return;
+  if (codeS.joins) { joinsOff(); return; }
+  if (blocksMode) { toast('🔗 JOINS checks a clip — tap ↩ BACK TO THIS CLIP first'); return; }
+  codeS.playing = false; $('code-play-btn').textContent = '▶';
+  codeS.joins = { id: m.id, key: null, at: 0, acc: null, report: null };
+  $('code-joins-btn').textContent = '🔗 STOP';
+});
 
 $('code-new-btn').addEventListener('click', () => {
   const item = {
@@ -10917,7 +11015,7 @@ function openCodeStudio(mediaId) {
   if (playing) stopPlayback();
   caution('codeclip', '🧪 code clips are experimental',
     'code is the newest part of GeoV — save your project (💾) before big code edits, just in case. If anything looks stuck, saving + reopening fixes it.');
-  codeS.open = true; codeS.mediaId = mediaId;
+  codeS.open = true; codeS.mediaId = mediaId; joinsOff();
   codeS.playing = true; codeS.t0 = 0; codeS.wall = performance.now();
   $('code-name').value = m.name;
   codeEd.value = m.code;
