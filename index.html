@@ -1468,6 +1468,7 @@
   #code-error { min-height: 42px; margin-top: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
   #code-error.bad { border-color: var(--red); color: #ff8a9d; }
   #code-error.good { border-color: var(--green); color: var(--green); }
+  @media (max-width: 520px) { #code-transport { flex-wrap: wrap; } #code-transport button { flex-shrink: 0; } }   /* JOINS takes its own row before it squeezes play */
   #code-right { width: 46%; max-width: 640px; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
   #code-prevwrap { position: relative; width: 100%; aspect-ratio: 16/9; }
   #code-prevwrap .checker { position: absolute; inset: 0; border-radius: 8px; background: repeating-conic-gradient(#181822 0 25%, #202030 0 50%) 0 0/22px 22px; }
@@ -2268,7 +2269,7 @@
       </div>
       <div id="code-timebar"></div>
       <div id="tinker"><div id="tinker-title">🎛 TINKER — drag a slider, the code changes itself</div><div id="tinker-rows"></div></div>
-      <div id="code-hint"><b>t</b> = time in seconds · <b>clear()</b> = see-through background (layers over your movie!) · tap any <b>glowing number</b> in the code to get a slider · <b>pin('hat on head', x, y)</b> = call it once while drawing the hat and once while drawing the head, then 🔗 JOINS finds where they come apart · canvas is <b>1280 × 720</b></div>
+      <div id="code-hint"><b>t</b> = time in seconds · <b>clear()</b> = see-through background (layers over your movie!) · tap any <b>glowing number</b> in the code to get a slider · <b>pin('hat on head', x, y)</b> = call it once while drawing the hat and once while drawing the head, then 🔗 JOINS finds where they come apart · <b>// joins: hat on head, boat on wave</b> = a list JOINS will hold you to · canvas is <b>1280 × 720</b></div>
     </div>
   </div>
 </div>
@@ -9183,16 +9184,36 @@ function joinScan(m, from, to, acc) {
   }
   return acc;
 }
-function joinReport(acc) {
+// the joins this clip promises to pin, from a line like:  // joins: hat on head, boat on wave
+function joinsWanted(m) {
+  const out = [];
+  for (const q of String(m.code || '').matchAll(/^[ \t]*\/\/[ \t]*joins[ \t]*:(.*)$/gim))
+    for (const w of q[1].split(',')) if (w.trim()) out.push(w.trim().slice(0, 60));
+  return out;
+}
+// "hat on head" is kept by a pin called "hat on head", "hat on head 3" or "hat on head#3", but not "hat on header"
+function joinFits(label, want) {
+  const l = label.trim().toLowerCase(), w = want.trim().toLowerCase();
+  return l.startsWith(w) && !/^\p{L}/u.test(l.slice(w.length));
+}
+function joinReport(acc, wanted) {
   const all = Object.entries(acc.joins).map(([label, r]) => ({ label, ...r }));
   const open = all.filter(r => r.open).sort((a, b) => b.gap - a.gap), lone = all.filter(r => !r.paired);
+  const stuck = all.filter(r => r.paired && r.gap < 0.01);   // never moved a hair: most likely one spot pinned twice
+  const missing = [...new Set(wanted || [])].filter(w => !all.some(r => joinFits(r.label, w)));
+  const names = (list) => list.slice(0, 3).map(q => '"' + q + '"').join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
   let say;
   if (acc.err) say = acc.err;
-  else if (!all.length) say = "🔗 nothing is pinned yet — call pin('hat on head', x, y) once while you draw the hat, and once while you draw the head";
+  else if (!all.length && !missing.length) say = "🔗 nothing is pinned yet — call pin('hat on head', x, y) once while you draw the hat, and once while you draw the head";
   else if (open.length) say = `🔗 "${open[0].label}" comes apart — ${isFinite(open[0].gap) ? Math.round(open[0].gap) + ' px' : 'one side has no real place'} at ${(open[0].frame / FPS).toFixed(2)}s · ${open.length} of ${all.length} joins open`;
   else if (lone.length) say = `🔗 "${lone[0].label}" has only one side pinned — pin it from the other part too, with the same words`;
+  else if (missing.length) say = `🔗 on the joins list but never pinned: ${names(missing)}`;
+  else if (stuck.length) say = `🔗 no gaps, checked ${acc.frames} frames`;
   else say = `✅ ${all.length === 1 ? 'the join holds' : 'all ' + all.length + ' joins hold'} · checked ${acc.frames} frames`;
-  return { ok: !acc.err && all.length > 0 && !open.length && !lone.length, say, open, lone, all, frames: acc.frames };
+  if (!acc.err && missing.length && (open.length || lone.length)) say += ` · on the joins list but never pinned: ${names(missing)}`;
+  if (!acc.err && stuck.length) say += ` · ⚠️ exactly 0 px every time: ${names(stuck.map(q => q.label))} — is that one spot pinned twice? Work out each side on its own`;
+  const ok = !acc.err && all.length > 0 && !open.length && !lone.length && !missing.length;
+  return { ok, say, open, lone, stuck, missing, all, frames: acc.frames };
 }
 function drawJoinMarks(g, m) {
   for (const j of frameJoins(m)) {
@@ -9476,7 +9497,7 @@ function codeTick() {
     $('code-time').textContent = t.toFixed(1) + 's / ' + +m.duration.toFixed(2) + 's';
     const errBox = $('code-error');
     if (m._err) { errBox.textContent = m._err; errBox.className = 'bad'; }
-    else if (J) { errBox.textContent = J.report.say; errBox.className = J.report.ok ? 'good' : 'bad'; }
+    else if (J) { errBox.textContent = J.report.say; errBox.className = J.report.ok ? (J.report.stuck.length ? '' : 'good') : 'bad'; }
     else { errBox.textContent = '✅ running · t = ' + t.toFixed(1); errBox.className = 'good'; }
   }
   codeS.raf = requestAnimationFrame(codeTick);
@@ -9496,7 +9517,7 @@ function joinsStep(m, J) {
   if (m._p5 && !m._err) { cx.drawImage(m._p5.drawingContext.canvas, 0, 0, CODE_W, CODE_H); drawJoinMarks(cx, m); }
   $('code-error').textContent = `🔗 checking frame ${J.at} of ${n}`; $('code-error').className = '';
   if (J.at < n && !J.acc.err) return;
-  J.report = joinReport(J.acc);
+  J.report = joinReport(J.acc, joinsWanted(m));
   if (J.report.open.length) codeS.t0 = J.report.open[0].frame / FPS + 1e-6;   // stop on the worst one
   $('code-joins-btn').textContent = '🔗 HIDE';
 }
