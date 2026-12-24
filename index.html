@@ -2186,6 +2186,7 @@
 
 <script src="lib/mediabunny.min.js"></script>
 <script src="lib/p5.min.js"></script>
+<script src="lib/geov-styles.js"></script><!-- STYLES+ : look(), blob(), shape() and friends, for every sketch -->
 <script>
 'use strict';
 
@@ -8656,9 +8657,10 @@ function ensureCodeInstance(m) {
       // names found INSIDE the with-block are resolved once; anything outside it is looked up on p5 every single time
       'with (p) { { const __guard = __G, Math = window.Math, performance = window.performance;\n' + injectLoopGuards(
           (engineNeeded() ? GEOV_ENGINE + '\n' : '') +
+          '{\n' + (window.GEOV_STYLES ? GEOV_STYLES.hello(m.code, projectBlocks) : '') + '{\n' +      // STYLES+ : hand the sketch its brushes, if it asks for a look by name
           '{\n' + (projectBlocks ? projectBlocks + '\n' : '') + '{\n' + m.code) + '\n' +      // the sketch gets its own { } so its names can never collide with the engine's
       // a sketch with no setup() would otherwise find p5's own setup here and call itself until the stack runs out
-      'return { preload: (typeof preload === "function" && preload !== p.preload) ? preload : null, setup: (typeof setup === "function" && setup !== p.setup) ? setup : null, draw: (typeof draw === "function" && draw !== p.draw) ? draw : null };\n}\n}\n} }');
+      'return { preload: (typeof preload === "function" && preload !== p.preload) ? preload : null, setup: (typeof setup === "function" && setup !== p.setup) ? setup : null, draw: (typeof draw === "function" && draw !== p.draw) ? draw : null };\n}\n}\n}\n}\n} }');
   } catch (err) { m._err = friendlyError(err); return null; }
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden;';
@@ -15414,5 +15416,9 @@ try { suiteBuild(); } catch (e) { console.warn('suite bar', e); }
 window.openRigStudio = openRigStudio;
 
 </script>
+<script src="lib/geov-scenes.js"></script><!-- STYLES+ : things to draw, for the STYLES library -->
+<script src="lib/geov-thumbs.js"></script><!-- STYLES+ : small photos of every style and picture -->
+<script src="lib/geov-library.js"></script><!-- STYLES+ : the STYLES library (its button, its screen, the style strip in the CODE studio) -->
+<script src="lib/geov-brushes.js"></script><!-- STYLES+ : every look is also a flipbook brush -->
 </body>
 </html>
