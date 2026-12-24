@@ -20,7 +20,7 @@ GeoV Studio is a VFX digital literacy suite for elementary students. Kids at a s
 
 ## Why it's interesting technically
 
-- **One file.** The entire NLE — compositor, three animation studios, audio mixer, exporter — is a single ~1 MB HTML file with two vendored libraries (Mediabunny, p5.js). No build step, no server, no dependencies to rot.
+- **One file.** The entire NLE — compositor, three animation studios, audio mixer, exporter — is a single ~2.4 MB HTML file with two vendored libraries (Mediabunny, p5.js). No build step, no server, no dependencies to rot.
 - **Real exports.** WebCodecs H.264/AAC encoding at 1080p30, with an automatic realtime-recording fallback for devices without a fast encoder. Audio mixes in overlapping OfflineAudioContext windows with limiter warm-up so seams are sample-exact.
 - **Quadtree preview proxies.** Scrubbing uses GEO quadtree-compressed proxy frames so old Chromebooks and A12 iPads stay smooth; exports always decode the original footage.
 - **Built for hostile hardware.** Element parking frees video decoders under memory pressure, bitmap LRU caches are sized per device class, and the whole app survives iPad Safari's layout, camera, and audio quirks — each one earned in the field.
