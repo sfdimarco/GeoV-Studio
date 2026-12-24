@@ -12990,6 +12990,7 @@ async function openProjectData(data) {
     tidCounter = Math.max(0, ...timeline.map(c => c.tid));
     selTid = null; playhead = 0; undoStack = []; redoStack = [];
     $('project-name').value = data.name || '';
+    closeHome();   // opened from the home screen: get out of the way, or it looks like nothing loaded
     projectBlocks = engineStrip(typeof data.blocks === 'string' ? data.blocks : '');   // 📎 v19
     // 🧬 v34b — `libMigrate` guards with `libCardForRig(doc)`, which is an object
     //   IDENTITY check. The docs parsed out of `data.rigs` are different objects
