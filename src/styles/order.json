@@ -1,0 +1,22 @@
+[
+ {"name":"crayon","title":"Crayon","blurb":"waxy scribbles","tags":["soft","hand"]},
+ {"name":"pencil","title":"Pencil","blurb":"soft sketchbook drawing","tags":["soft","hand"]},
+ {"name":"ink","title":"Ink and wash","blurb":"brush line, soft colour","tags":["hand","classic"]},
+ {"name":"water","title":"Watercolour","blurb":"wet paint that pools","tags":["soft","painted"]},
+ {"name":"oil","title":"Oil paint","blurb":"thick, buttery brush strokes","tags":["painted","classic"]},
+ {"name":"chalk","title":"Chalk","blurb":"dust on a blackboard","tags":["soft","night"]},
+ {"name":"paper","title":"Cut paper","blurb":"scissors and shadows","tags":["craft","bright"]},
+ {"name":"stitch","title":"Stitches","blurb":"needle and thread","tags":["cloth","cosy"]},
+ {"name":"clay","title":"Clay","blurb":"squishy, with thumbprints","tags":["craft","cosy"]},
+ {"name":"lino","title":"Lino print","blurb":"carved, inked and pressed","tags":["hand","print"]},
+ {"name":"comic","title":"Old comic","blurb":"fat ink and printed dots","tags":["bright","print"]},
+ {"name":"cartoon","title":"Old cartoon","blurb":"a black and white film","tags":["screen","classic"]},
+ {"name":"neon","title":"Neon","blurb":"glowing tubes at night","tags":["screen","night"]},
+ {"name":"pixel","title":"Pixels","blurb":"an old video game","tags":["screen","bright"]},
+ {"name":"glass","title":"Stained glass","blurb":"light shining through colour","tags":["bright","classic"]},
+ {"name":"mosaic","title":"Mosaic","blurb":"little tiles, one by one","tags":["craft","bright"]},
+ {"name":"engrave","title":"Old print","blurb":"tiny black lines on paper","tags":["hand","classic"]},
+ {"name":"cave","title":"Cave wall","blurb":"earth and charcoal on rock","tags":["painted","classic"]},
+ {"name":"blueprint","title":"Blueprint","blurb":"white lines on blue plans","tags":["night","lines"]},
+ {"name":"scope","title":"Vector screen","blurb":"a thin glowing beam","tags":["screen","night"]}
+]
