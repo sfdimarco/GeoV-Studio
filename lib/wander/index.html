@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wander</title>
+<meta name="claude:search" content="Wander is a tool for finding a walk cycle by feel. It shows sixteen moving character walks on one wall; a person says how the walk should feel, drags a dial for how far it may stray, grabs one and wanders again from there. A walk with something wrong gets a small ring and can be mended. Every wall stays on a branching trail, so any earlier path can be picked up again. It looks like a warm animation stage with small cel-drawn figures. Guess for me draws the next wall from past picks and shows its own hit rate. Loosen him keeps the big shape of a walk and lets the small layers move.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;
+--bg:#eab98c;--wall:#f0c79c;--wall2:#edbf92;--floor:#cf9166;--floor2:#c98a60;--pool:#fbe3b8;--ink:#2a1614;--soft:#5f362a;
+--shirt:#1c7d62;--act:#12503f;--on:#ffeccb;--field:#fbdcb4;--flag:#a5341f;--skin:#ffe6a8;--shade:#d39a5f;--limb:#241a1e;--trail:#eab98c;--line:#cf9166;--mark:#b4754c}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#2c1512;--wall:#7d4432;--wall2:#753e2d;--floor:#55291f;--floor2:#4f251c;--pool:#b5714a;--ink:#ffe2bd;--soft:#dfae8c;
+--shirt:#2fa07e;--act:#2c8f71;--on:#1b0b09;--field:#4a241c;--flag:#ff9a6b;--shade:#c98a55;--limb:#170d10;--trail:#5e3225;--line:#8a4d38;--mark:#7d4432}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#2c1512;--wall:#7d4432;--wall2:#753e2d;--floor:#55291f;--floor2:#4f251c;--pool:#b5714a;--ink:#ffe2bd;--soft:#dfae8c;
+--shirt:#2fa07e;--act:#2c8f71;--on:#1b0b09;--field:#4a241c;--flag:#ff9a6b;--shade:#c98a55;--limb:#170d10;--trail:#5e3225;--line:#8a4d38;--mark:#7d4432}}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:500 17px/1.3 "Atkinson Hyperlegible Next","Atkinson Hyperlegible",Verdana,system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,textarea{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;border-radius:0}
+button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:3px solid var(--act);outline-offset:-3px}
+svg{display:block}
+#cv{position:fixed;left:0;top:0;pointer-events:none}
+#app,#pair{position:absolute;inset:0;height:var(--h,100%)}
+#app{display:flex;flex-direction:column}
+#app.away{visibility:hidden}
+
+#head{display:flex;align-items:center;height:80px;flex:none;padding:4px 2px 4px 16px;gap:4px;order:0}
+#say{flex:1}
+#note{margin:0;font-size:20px;font-weight:700;line-height:1.12;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#note.long{font-size:17px;-webkit-line-clamp:3}
+#sub{margin:2px 0 0;font-size:13.5px;line-height:1.2;color:var(--soft)}
+#sub:empty{display:none}#note.more{font-size:15px;line-height:1.1;-webkit-line-clamp:3}#head.all{height:auto;min-height:80px}#head.all #note{-webkit-line-clamp:12}#note.long+#sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ico{width:46px;height:48px;flex:none;display:grid;place-items:center}
+
+#wall{position:relative;flex:1 1 0;min-height:170px;order:1}
+#tiles{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}
+#big{position:absolute;inset:0;touch-action:pan-y;cursor:grab}
+.step{position:absolute;bottom:0;width:64px;height:76px;display:grid;place-items:center}#prev{left:0}#next{right:0}.step:disabled{opacity:.25}
+
+#beats{position:absolute;left:0;right:0;bottom:0;height:var(--bh,60px);display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain}#beats::-webkit-scrollbar{display:none}#beats button{flex:1 0 46px;min-width:46px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:2px 0 3px;font-size:13px;line-height:1.2;font-weight:700;white-space:nowrap;overflow:hidden}
+#beats button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}#beats .on{color:var(--soft);font-weight:600}
+.timed .step{bottom:var(--bh,60px)}
+#trail{order:2;position:relative;overflow:auto;height:var(--th,60px);flex:none;scrollbar-width:none;overscroll-behavior:contain}
+#keeps{order:3;position:relative;overflow-x:auto;overflow-y:hidden;height:76px;flex:none;display:flex;padding:0 10px;scrollbar-width:none;overscroll-behavior:contain}
+#trail::-webkit-scrollbar,#keeps::-webkit-scrollbar{display:none}
+#trail button{position:absolute}
+#keeps button{width:60px;flex:none;height:76px}
+
+#deck{order:4;flex:none;display:grid;padding:4px 12px max(6px,env(safe-area-inset-bottom))}
+#play,#acts{grid-area:1/1}
+#play.off,#acts.off{visibility:hidden}
+#dial{position:relative;height:62px;touch-action:none;cursor:ew-resize;margin:0 2px;--v:.5}
+#dial svg.w{position:absolute;inset:4px 0;width:100%;height:54px}
+#dial .w{fill:var(--floor)}#dial .hi{fill:var(--shirt);clip-path:inset(0 calc(100% - 23px - var(--v)*(100% - 46px)) 0 0)}
+#knob{position:absolute;top:7px;left:calc(var(--v)*(100% - 48px));width:48px;height:48px;pointer-events:none}
+.ends{display:flex;justify-content:space-between;font-size:15px;font-weight:600;margin:-2px 4px 8px;color:var(--soft)}
+#bar{display:flex;align-items:flex-end;background:var(--field);border-radius:29px;padding:4px}
+#t{flex:1;resize:none;height:50px;max-height:98px;line-height:24px;padding:13px 4px 13px 18px;font-size:19px;outline:0;display:block;border-radius:25px;overflow-y:auto}
+#bar:has(textarea:focus){box-shadow:0 0 0 3px var(--act)}
+#t::placeholder{color:var(--soft);opacity:1}
+#bar .ico{width:50px;height:50px;border-radius:50%}
+#go{background:var(--act);color:var(--on)}
+#mic.on{background:var(--flag);color:var(--on)}
+#foot{display:flex;align-items:center;gap:14px;min-height:46px}
+#guess{height:46px;padding:0 16px;border-radius:23px;border:2.5px solid currentColor;font-weight:700;font-size:16px;white-space:nowrap}
+#teach{height:46px;padding:0 6px;font-weight:700;font-size:16px;white-space:nowrap;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+#log{margin:0;flex:1;font-size:13px;line-height:1.25;color:var(--soft);text-align:right}
+#acts{display:flex;flex-direction:column;gap:8px;justify-content:flex-end;padding-bottom:4px}
+.main{background:var(--act);color:var(--on);height:68px;border-radius:34px;font-size:22px;font-weight:700;width:100%}
+.two{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+#holds{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px;overscroll-behavior:contain}#holds::-webkit-scrollbar{display:none}
+#holds span{flex:none;font-weight:700;margin-right:2px}#holds button{flex:none;height:44px;min-width:44px;padding:0 14px;border-radius:22px;background:var(--field);font-weight:600}#holds button[aria-pressed=true]{background:var(--shirt);color:var(--on)}
+#held{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);padding:0 8px}
+#park,#parked .txt{height:46px;padding:0 6px;font-weight:700;font-size:16px;white-space:nowrap;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}#park{margin-left:auto}
+.two button{height:60px;border-radius:30px;background:var(--field);font-size:19px;font-weight:700}
+.main:focus-visible,.two button:focus-visible{outline-offset:3px;outline-color:var(--ink)}
+
+#parked{position:absolute;inset:0;height:var(--h,100%);display:flex;flex-direction:column;padding:0 12px max(12px,env(safe-area-inset-bottom));max-width:640px;margin:auto}#parked h1{font-size:26px;margin:18px 4px 12px}#plist{flex:1;overflow-y:auto;margin:0;padding:0 4px;font-size:18px}#plist dt{font-weight:700;margin-top:14px}#plist dd{margin:2px 0 0}
+#pair{display:flex;flex-direction:column;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+#pair header{display:flex;align-items:center;padding:4px 6px 4px 16px;min-height:56px}
+#pair h1{font-size:21px;line-height:1.1;margin:0;flex:1}
+#stop{height:48px;padding:0 14px;font-weight:700}
+#ticks{display:flex;gap:3px;padding:0 16px 10px}
+#ticks i{flex:1;height:8px;background:var(--floor)}#ticks i.s{background:var(--shirt)}#ticks i.d{background:var(--flag)}
+#ps{flex:1}
+#pm{margin:0;padding:10px 16px;font-size:14px;color:var(--soft)}
+#pb{padding:0 12px}#pb button{height:92px;border-radius:46px;font-size:24px;background:var(--act);color:var(--on)}
+
+/* inside GeoV (film): one more main button beside Wander from here, and a way out. Alone, none of this shows */
+#mains{display:grid;grid-template-columns:1fr 1fr;gap:8px}#mains .main{font-size:18px;line-height:1.1;padding:0 8px}#mains #loosen{background:var(--shirt)}
+#mains:not(:has(#loosen:not([hidden]))):not(:has(#use:not([hidden]))) #from{grid-column:1/-1}#mains:has(#loosen:not([hidden])) #use{grid-column:1/-1}.film #mains .main{height:58px}.film #from{background:var(--field);color:var(--ink)}#use:disabled{opacity:.55;cursor:default}
+body.kb #trail,body.kb #keeps,body.kb #foot,body.kb #dial,body.kb .ends{display:none}
+body.kb #wall{min-height:60px}body.kb #acts .two,body.kb #holds{display:none}
+@media(max-width:400px){#foot{gap:4px}#guess{padding:0 11px;font-size:15px}#teach,#park{padding:0 4px;font-size:15px}#log{font-size:12px}}
+@media(max-height:640px){#keeps{height:60px}#keeps button{height:60px}#foot{min-height:44px}.main{height:56px}.two button{height:50px}#acts{gap:6px}#pb button{height:80px}.step{height:60px}}
+@media(min-width:820px),(min-width:560px) and (max-height:480px){
+#app{display:grid;grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr) 384px}
+#wall{grid-area:1/1/5/2}#head{grid-area:1/2;height:132px;align-items:flex-start;padding:18px 8px 10px 20px}#trail{grid-area:2/2;height:auto}#keeps{grid-area:3/2}#deck{grid-area:4/2;padding:6px 16px 10px}
+#note{font-size:26px;-webkit-line-clamp:4}#note.long{font-size:20px;-webkit-line-clamp:4}#note.more{font-size:17px;-webkit-line-clamp:5}
+#pb{width:min(620px,100%);margin:0 auto}}
+@media(min-width:560px) and (max-height:480px){   /* a phone on its side: the same two columns, squeezed until every button is on the screen */
+#app{grid-template-columns:minmax(0,1fr) minmax(340px,46%)}#wall{min-height:0}#head{height:58px;padding:4px 2px 4px 14px;align-items:center}#note{font-size:18px;-webkit-line-clamp:2}#note.long,#note.more{font-size:14px;-webkit-line-clamp:3}#deck{padding:2px 12px 4px}#foot{min-height:44px;gap:2px}#guess{padding:0 10px;font-size:15px}#teach,#park{padding:0 4px;font-size:15px}#log{font-size:12px}.go2 .main{height:44px;font-size:16px}.two button{height:44px;font-size:16px}#acts{gap:4px}.ends{margin:-2px 4px 2px}}
+@media(max-width:340px){#guess,#teach,#park{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){#go,#mic,.two button,.main{transition:background-color .15s,transform .12s}button:active{transform:scale(.97)}#tiles button:active,#trail button:active{transform:none}
+.wait #go svg{animation:w .7s ease-in-out infinite alternate}@keyframes w{to{transform:translateY(-6px)}}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<main id="app">
+  <header id="head">
+    <div id="say" role="status"><p id="note">Tap one. Or say it.</p><p id="sub"></p></div>
+    <button class="ico" id="turn" aria-label="View: side"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="14" cy="14" r="11"/><g fill="currentColor" stroke="none"><ellipse id="e1" cx="22" cy="13" rx="2" ry="3.500"/><ellipse id="e2" cx="22" cy="13" rx="2" ry="3.500"/></g></svg></button>
+    <button class="ico" id="pause" aria-label="Pause the walks"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><path id="pi" d="M4 2h5v18H4zM13 2h5v18h-5z"/></svg></button>
+    <button class="ico" id="leave" aria-label="Back to the film" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+  </header>
+  <section id="wall" aria-label="Sixteen walks"><div id="tiles"></div><div id="big" hidden></div><button class="step" id="prev" aria-label="Walk before" hidden><svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4L7 15l11 11"/></svg></button><button class="step" id="next" aria-label="Walk after" hidden><svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4l11 11L8 26"/></svg></button><div id="beats" role="group" aria-label="Beats" hidden></div></section>
+  <nav id="trail" aria-label="Your trail"></nav>
+  <section id="keeps" aria-label="Kept walks" hidden></section>
+  <section id="deck">
+    <div id="play">
+      <div id="dial" role="slider" tabindex="0" aria-label="How far it may stray" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <svg class="w" viewBox="0 0 100 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25L100 0V54L0 29z"/></svg><svg class="w hi" viewBox="0 0 100 54" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25L100 0V54L0 29z"/></svg>
+        <svg id="knob" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="var(--skin)"/><path d="M5.500 34A21 21 0 0 0 45 22z" fill="var(--shade)"/><circle cx="24" cy="24" r="21" fill="none" stroke="var(--limb)" stroke-width="3.500"/></svg>
+      </div>
+      <div class="ends"><span id="endA" style="flex:none">close</span><span id="held"></span><span id="endB" style="flex:none">far out</span></div>
+      <form id="bar">
+        <textarea id="t" rows="1" placeholder="Say how he walks" aria-label="Say how he walks" enterkeyhint="send" autocomplete="off" maxlength="600"></textarea>
+        <button type="button" class="ico" id="mic" aria-label="Talk" aria-pressed="false" hidden><svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"><rect x="7" y="2" width="8" height="12" rx="4" fill="currentColor"/><path d="M3 11a8 8 0 0 0 16 0M11 19v3"/></svg></button>
+        <button class="ico" id="go" aria-label="Send"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19V3M4 10l7-7 7 7"/></svg></button>
+      </form>
+      <div id="foot"><button id="guess">Guess for me</button><button id="teach">Teach it your eye</button><p id="log">Logs your choices.</p><button id="park" hidden>Parked</button></div>
+    </div>
+    <div id="acts" class="off">
+      <div id="holds" role="group" aria-label="Hold these still"></div>
+      <div id="mains"><button class="main" id="use" hidden>Add to film</button><button class="main" id="from">Wander from here</button><button class="main" id="loosen" hidden>Loosen him</button></div>
+      <div class="two"><button id="keep">Keep</button><button id="mend" hidden>Mend it</button><button id="back">Back</button></div>
+    </div>
+  </section>
+</main>
+<section id="pair" aria-label="Teach it your eye" hidden>
+  <header><h1 id="ph">Same walk, or different?</h1><button id="stop">Stop</button></header>
+  <div id="ticks" aria-hidden="true"></div>
+  <div id="ps"></div>
+  <p id="pm" role="status"></p>
+  <div class="two" id="pb"><button id="same">Same</button><button id="diff">Different</button></div>
+</section>
+
+<section id="parked" aria-label="Parked notes" hidden>
+  <h1>Parked</h1>
+  <dl id="plist"></dl>
+  <p id="pcopy" role="status" style="min-height:1.3em;margin:8px 4px"></p>
+  <div class="two"><button id="pall">Copy all</button><button id="pback">Back</button></div>
+</section>
+
+<script src="engine.js"></script>
+<script src="feel.js"></script>
+<script src="words.js"></script>
+<script src="faults.js"></script>
+<script src="intuition.js"></script>
+<script src="roam.js"></script>
+<script>
+(async()=>{'use strict';
+const $=i=>document.getElementById(i),now=()=>performance.now(),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const cv=$('cv'),cx=cv.getContext('2d'),app=$('app'),still=matchMedia('(prefers-reduced-motion:reduce)');
+const r4=v=>Math.round(v*1e4)/1e4,uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+// GeoV opens this page in a frame of its own and hands its own window.claude down. Anywhere else: no change
+try{if(parent!==window&&parent.GEOV_SAYIT&&parent.claude)window.claude=parent.claude;}catch(e){}
+const use=n=>window.claude&&claude.use?Promise.resolve(claude.use(n)).catch(()=>null):Promise.resolve(null);
+let head=['Tap one. Or say it.',''];
+const note=(a,b='')=>{head=[a==null?head[0]:a,b];say();};
+// an open walk with something wrong says so in the header; closing it gives the wall's own line back
+function say(flash){const f=view&&faultsOf(view.list[view.i]),[a,b]=flash||(f&&f.length?[f[0].words+'.',f.length>1?'Also: '+f.slice(1).map(x=>SHORT[x.id]||x.id).join(', ')+'.':'']:head);
+  $('note').textContent=a.charAt(0).toUpperCase()+a.slice(1);$('note').classList.toggle('long',a.length>44);$('note').classList.toggle('more',a.length>84);$('head').classList.remove('all');$('sub').textContent=b;}
+$('say').onclick=()=>{$('head').classList.toggle('all');dirty=true;};   // a long line opens on a tap
+const SHORT={slide:'foot slide',float:'float',moonwalk:'moonwalk',overreach:'overreach',pop:'pop',frozen:'frozen',ankle:'ankle',early_late:'off beat',hitgap:'steps in the gap',clipbox:'hits the box',headbar:'hits his head',missedhit:'misses the mark'};
+
+{const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@500;600;700&display=swap';document.head.append(l);}
+
+/* ---------- state ---------- */
+const nodes=new Map(),keeps=new Map(),eye=new Map(),parked=new Map(),solved=new Map();   // id -> plain document, exactly as saved
+let E,cur=null,acted=false,view=null,pair=null,playing=true,dirty=true,sheet=false,clock=0,last=0,shown=[],shownFor=null,fade=null,preview=null;
+
+/* ---------- saving: everything goes to an outbox first, then to db once db has been read ---------- */
+const LS='wander.v1',box={nodes:{},keeps:{},eye:{},signals:{},parked:{},solved:{}};let db=null,dbOpen=false,flushing=false;
+try{const o=JSON.parse(localStorage.getItem(LS)||'{}');for(const k in box)Object.assign(box[k],o[k]);}catch(e){}
+const stash=()=>{try{localStorage.setItem(LS,JSON.stringify(box));}catch(e){}};
+function save(kind,id,doc){box[kind][id]=doc;stash();flush();}
+async function flush(){
+  if(!dbOpen||flushing)return;flushing=true;
+  try{for(let more=true;more;){more=false;for(const k in box)for(const id of Object.keys(box[k])){await db.doc(k+'/'+id).set(box[k][id]);delete box[k][id];stash();more=true;}}}
+  catch(e){const c=e&&e.code;if(!c||c==='unavailable'||c==='resource_exhausted')setTimeout(flush,15000+Math.random()*5000);
+    else{dbOpen=false;$('sub').textContent=c==='quota_exceeded'?'Storage is full. New walks stay on this device.':'Saving on this device only.';}}
+  flushing=false;
+}
+/* ---------- a walk's state S, and its short form: 18 numbers [act, pace, stop, six words, nine body]. pace -1 = round 1's pace exactly ---------- */
+const ACTS=['walk','run','hop','skip'],B0=[.5,.5,0,0,0,.5,0,0,0];
+const full=x=>{const s=Array.isArray(x)||ArrayBuffer.isView(x)?{u:x}:x,act=ACTS.includes(s.act)?s.act:'walk';return{act,pace:s.pace??(act==='walk'?E.PACE0??.2072:.4),stop:s.stop||0,u:Array.from(s.u),b:s.b?Array.from(s.b):B0.slice()};};
+const pack=x=>{const s=full(x);return[ACTS.indexOf(s.act),s.act==='walk'&&Math.abs(s.pace-(E.PACE0??.2072))<1e-4?-1:r4(s.pace),r4(s.stop),...s.u.map(r4),...s.b.map(r4)];};
+const unpack=(a,o=0)=>({act:ACTS[a[o]]||'walk',pace:a[o+1]<0?E.PACE0??.2072:a[o+1],stop:a[o+2],u:a.slice(o+3,o+9),b:a.slice(o+9,o+18)});
+const centre=n=>isTake(n.k)?n.k:n.s?unpack(n.s):full(n.u);                                                       // round 1 documents hold u and 96 numbers only
+const xOf=w=>w.K||w.S||w.u;
+const wallS=n=>n.ks?n.ks:n.w?Array.from({length:n.w.length/18},(_,i)=>unpack(n.w,i*18)):Array.from({length:16},(_,i)=>full(n.walks.slice(i*6,i*6+6)));
+const keyOf=x=>isTake(x)?'K'+JSON.stringify(deep4(x)):pack(x).join(),keys=new WeakMap(),keyW=w=>{let k=keys.get(w);if(!k)keys.set(w,k=keyOf(xOf(w)));return k;};
+// X is either a walk's S or a take K = {beats:[{act,S?,t?,to?}], world, hits, ...}. A beat with no S carries the one before it on
+const isTake=x=>!!(x&&Array.isArray(x.beats)&&x.beats.length),deep4=x=>typeof x==='number'?r4(x):Array.isArray(x)||ArrayBuffer.isView(x)?Array.from(x,deep4):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([,v])=>v!==undefined).map(([k,v])=>[k,deep4(v)])):x;
+const plainS=()=>full(WanderWords.plain||START.slice(0,6));
+const beatS=(K,i)=>{for(let j=i;j>=0;j--)if(K.beats[j].S)return full(K.beats[j].S);const n=K.beats.find(b=>b.S);return n?full(n.S):plainS();};
+const mainS=X=>{if(!isTake(X))return full(X);let b=0,m=-1;X.beats.forEach((q,i)=>{const v=/walk|run|hop|skip/.test(q.act)?(q.to||0)+(q.t||1):0;if(v>m){m=v;b=i;}});return beatS(X,b);};
+const goodTake=k=>isTake(k)&&k.beats.length<=24&&k.beats.every(b=>b&&typeof b.act==='string'&&(!b.S||nums(b.S.u,6)));
+const goodAnswer=a=>!!(a&&typeof a==='object'&&(!a.take||goodTake(a.take))&&a.center&&nums(a.center.u,6)&&nums(a.center.b,9)&&typeof a.reach==='number');   // what is remembered is the worked-out answer, not the model's patch
+const nums=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
+function take(kind,id,d){
+  if(!d)return;
+  if(kind==='nodes'&&nums(d.u,6)&&(goodTake(d.k)&&Array.isArray(d.ks)&&d.ks.length&&d.ks.length<=16&&d.ks.every(goodTake)||nums(d.walks,96)||nums(d.s,18)&&Array.isArray(d.w)&&d.w.length&&d.w.length<=288&&d.w.length%18===0&&nums(d.w,d.w.length))&&!nodes.has(id))nodes.set(id,{...d,id,saved:true});
+  if(kind==='keeps'&&nums(d.u,6)&&!keeps.has(id))keeps.set(id,{...d,id});
+  if(kind==='solved'&&typeof d.key==='string'&&goodAnswer(d.a)&&!solved.has(d.key))solved.set(d.key,{a:d.a});
+  if(kind==='parked'&&typeof d.part==='string'&&!parked.has(id))parked.set(id,{...d,id});
+  if(kind==='eye'&&!eye.has(id))eye.set(id,{...d,id});
+}
+async function openDb(){
+  db=await use('db');if(!db)return;
+  for(let i=0;i<8;i++){
+    try{const kinds=['nodes','keeps','eye','parked','solved'],s=await Promise.all(kinds.map(k=>db.collection(k).orderBy('t','desc').limit(1000).get()));
+      s.forEach((q,j)=>q.docs.forEach(d=>take(kinds[j],d.id,d.data())));restore();
+      if(!s.some(q=>q.metadata&&q.metadata.fromCache)){dbOpen=true;flush();return;}
+    }catch(e){if(e&&/not_granted|disabled|removed|revoked/.test(e.code))return;}
+    await new Promise(r=>setTimeout(r,2500*(i+1)));
+  }
+}
+function saveNode(n){if(!n||n.saved)return;n.saved=true;if(n.parent)saveNode(nodes.get(n.parent));const{id,saved,...d}=n;save('nodes',id,d);}
+const bare=X=>{const S=mainS(X);return{u:S.u.map(r4),s:pack(S),...(isTake(X)?{k:deep4(X)}:{})};};
+function signal(kind,S,node=nodes.get(cur)){saveNode(node);save('signals',uid(),{kind,node:node.id,...bare(S),reach:node.reach,t:Date.now()});}
+
+
+/* ---------- walks ---------- */
+// Planning a walk is slow, so it happens in a worker made from the page's own engine.js and feel.js. No worker: same work here.
+// WORK is the one list of jobs; the same function runs in the worker and, failing that, here.
+async function WORK(E,job,a){
+  const plan=x=>x&&x.beats&&E.take?E.take(x):E.plan(x);
+  if(job==='plan')return plan(a);
+  if(job==='cut'){if(typeof WanderAtlas==='undefined')return null;if(!WORK.atlas)WORK.atlas=await WanderAtlas.create(E);const A=WORK.atlas;if(!WORK.near&&A.cache)WORK.near=A.cache(E.plan);if(!a)return true;const{drag,...o}=a,q=A.fold(drag&&WORK.last?{...o,hold:WORK.last}:o);WORK.last=q&&q.states?q:null;return q&&q.states;}
+  // roam: the big shape stays, the finest layers wander. depth says how many come loose
+  if(job==='roam'){if(typeof WanderRoam==='undefined'||typeof WanderAtlas==='undefined')return null;if(!WORK.atlas)WORK.atlas=await WanderAtlas.create(E);if(!WORK.roam)WORK.roam=WanderRoam.create({atlas:WORK.atlas});const q=WORK.roam.roam(a);return{states:q.states,moved:q.moved};}
+  // dream: replay every pick he made on this trail through intuition.js, then ask it for the next wall. Nothing leaves the device.
+  if(job==='dream'){
+    if(typeof GeoIntuition==='undefined'||typeof WanderAtlas==='undefined')return null;if(!WORK.atlas)WORK.atlas=await WanderAtlas.create(E);
+    const F=WanderFeel,G=[...new Set(F.FEATURES.map(f=>f[1]))],groups=F.FEATURES.map(f=>G.indexOf(f[1])),one=S=>({s:S,f:Float32Array.from(WORK.atlas.guess(S).features)});
+    let q=a.seed%2147483646+1;const r=()=>(q=q*16807%2147483647)/2147483647,c=a.center,hold=new Set(a.stay);for(let i=0;i<5;i++)r();
+    // The cloud is rooted where the trail began, not at the walk on screen, and half of it leaves the body alone. Dials he holds stay at the walk on screen.
+    const f0=a.picks[0]&&a.picks[0].wall[0],at=f0&&f0.act===c.act&&(f0.stop||0)===(c.stop||0)?f0:c,cloud=Array.from({length:700},(_,n)=>{const p=n%2?0:.5,m=(v,now,d,top,all)=>hold.has(d)?now:all||r()<p?top*r():v;return one({act:c.act,stop:c.stop,pace:m(at.pace,c.pace,'pace',c.act==='walk'?.8:1),u:c.u.map((v,i)=>m(at.u[i],v,F.DIALS[i],1,true)),b:c.b.map((v,i)=>m(at.b[i],v,F.DIALS[i+7],1))});});
+    const I=GeoIntuition.create({cloud,groups,seed:a.seed,guess:S=>WORK.atlas.guess(S).features});let top=0,of=0;
+    for(const h of a.picks){const wall=h.wall.map(one);if(h.stay){I.took(wall,0);continue;}if(of){const g=I.predict(wall),rank=g.filter(x=>x>g[h.t]).length;if(rank<3)top++;}of++;I.took(wall,h.t);}
+    return{states:I.wall(one(c)).map(x=>x.s),top,of:of-1};
+  }
+  if(job==='fold'){const r=await WanderFeel.fold({plan,...a});return{walks:r.walks,focus:r.focus||null,broke:r.broke||[]};}
+  if(job==='check')return typeof WanderFaults==='undefined'?a.map(()=>[]):a.map(w=>WanderFaults.check(w).filter(f=>f.bad));
+  if(job==='mend'){const w=plan(a.S),m=await WanderFaults.mend(w,{plan,locks:a.locks,ids:a.ids});return{S:m.K||m.walk&&m.walk.K||m.S,moved:m.moved,left:m.left,same:m.walk===w};}
+  return 1;
+}
+// Two workers. Long jobs go to the first. The last one holds the atlas and cuts live walls. Both plan them, one walk at a time, so a newer wall can cut in between.
+const SOLO=`
+;let P=WanderEngine.create(),gen=0,line=[],on=false;const ch=new MessageChannel(),rest=()=>new Promise(r=>{ch.port1.onmessage=r;ch.port2.postMessage(0);});
+const bufs=w=>Object.values(w).filter(ArrayBuffer.isView).map(v=>v.buffer).filter((b,i,a)=>a.indexOf(b)===i);
+async function pump(){if(on)return;on=true;const E=await P;while(line.length){const q=line.shift();try{const P=!q.x.beats&&WORK.near,w=P&&q.g>=0?P(q.x,!!q.own):await WORK(E,'plan',q.x);if(q.g<0)0;else postMessage({g:q.g,i:q.i,out:w},P?[]:bufs(w));}catch(e){if(q.g>=0)postMessage({g:q.g,i:q.i,err:String(e&&e.message||e)});}await rest();}on=false;}
+onmessage=async m=>{const d=m.data;if(d.line){line=d.line;pump();return;}try{postMessage({id:d.id,out:await WORK(await P,d.job,d.a)});}catch(e){postMessage({id:d.id,err:String(e&&e.message||e)});}};`;
+let hand=null,crew=[];const jobs=new Map();let jobN=0,onLive=null;
+async function hire(){
+  try{
+    const text=(l,must)=>Promise.all(l.map(async f=>{const q=await fetch(f);if(q.ok)return q.text();if(must)throw f;return'';}));
+    const src=(await text(['engine.js','feel.js'],1)).concat(await text(['faults.js','intuition.js','roam.js'])).join('\n;\n')+';\n'+WORK+SOLO,map=await text(['atlas.js','atlas.data.js']);
+    const urlOf=t=>URL.createObjectURL(new Blob([t],{type:'text/javascript'})),full3=map.every(Boolean),lead=urlOf(full3?src.replace(';\n'+WORK,';\n'+map[1]+'\n;\n'+map[0]+';\n'+WORK):src),team=[];
+    const quit=()=>{hand=null;crew=[];team.forEach(w=>w.terminate());for(const j of jobs.values())j[1](Error('worker'));jobs.clear();};
+    const go=(w,job,a)=>new Promise((y,n)=>{jobs.set(++jobN,[y,n]);w.postMessage({id:jobN,job,a});});
+    for(let i=0;i<Math.min(2,Math.max(1,(navigator.hardwareConcurrency||2)));i++){const w=new Worker(lead);team.push(w);w.onerror=quit;
+      w.onmessage=m=>{const d=m.data;if('g'in d)return onLive&&onLive(d);const j=jobs.get(d.id);if(!j)return;jobs.delete(d.id);d.err?j[1](Error(d.err)):j[0](d.out);};}
+    await Promise.all(team.map(w=>go(w,'hello')));crew=team;hand=(job,a)=>go(crew[0],job,a);
+    if(full3)Promise.all(team.map(w=>go(w,'cut',null))).then(ok=>{if(ok)A={fold:a=>go(crew[crew.length-1],'cut',a)};}).catch(()=>{});
+    // practice: a browser plans its first few dozen walks slowly
+    team.forEach((w,k)=>w.postMessage({line:Array.from({length:40},(_,i)=>{const v=j=>((i*2+k)*(j+1)*.137+.3)%1;return{g:-1,x:{act:(E.acts||['walk'])[i%3?0:i%(E.acts||[1]).length],u:[0,1,2,3,4,5].map(v),b:i%2?[0,1,2,3,4,5,6,7,8].map(j=>v(j+6)):B0}};})}));
+  }catch(e){hand=null;crew=[];}
+}
+let long=0;                                                        // a long job is on the first worker: live planning then goes to the second alone
+const work=(job,a)=>hand?(long++,hand(job,a).finally(()=>long--)).catch(e=>{if(hand)throw e;return here(()=>WORK(E,job,a));}):here(()=>WORK(E,job,a));
+const cache=new Map(),making=new Map();
+const file=w=>{const k=keyW(w);cache.delete(k);cache.set(k,w);if(cache.size>320)cache.delete(cache.keys().next().value);return w;};
+let line=Promise.resolve();const here=fn=>line=line.catch(()=>{}).then(()=>new Promise(y=>setTimeout(y))).then(fn);
+function getWalk(S){const k=keyOf(S),c=cache.get(k);if(c)return Promise.resolve(c);let m=making.get(k);
+  if(!m){m=work('plan',isTake(S)?S:full(S)).then(w=>{making.delete(k);dirty=true;return file(w);},e=>{making.delete(k);throw e;});making.set(k,m);}return m;}
+const walkOf=S=>{const c=cache.get(keyOf(S));if(!c)getWalk(S).catch(()=>{});return c||null;};   // null until it is ready
+const walksOf=n=>Promise.all(wallS(n).map(getWalk));
+async function fold(center,reach,seed,o={}){const a={center,reach,count:16,seed,...(anyHeld()?{locks}:{}),...o},q=await work('fold',a);q.walks.forEach(file);return q;}
+
+/* ---------- faults: labels, never blocks ---------- */
+const found=new WeakMap(),faultsOf=w=>w&&found.get(w);
+async function inspect(list){const l=list.filter(w=>w&&w.world&&!found.has(w));if(!l.length)return;
+  try{const f=await work('check',l.map(({pts,ex,...w})=>w));l.forEach((w,i)=>found.set(w,f[i]));dirty=true;if(view){label();say();}}catch(e){}}
+
+/* ---------- what is held still, on every wall that follows, until let go ---------- */
+const HOLD=['feet','arms','timing','lean','chest','hips','shoulders','weight','head','pace','act'];let locks={};
+const anyHeld=()=>HOLD.some(k=>locks[k]),heldList=()=>HOLD.filter(k=>locks[k]);
+function setLocks(l){locks=l;try{localStorage.setItem(LS+'.locks',JSON.stringify(heldList()));}catch(e){}
+  $('held').textContent=anyHeld()?'holds '+heldList().join(', '):'';for(const b of $('holds').querySelectorAll('button'))b.setAttribute('aria-pressed',!!locks[b.dataset.k]);}
+{const t=document.createElement('span');t.textContent='Hold';$('holds').append(t,...HOLD.map(k=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=k==='act'?'action':k;b.onclick=()=>setLocks({...locks,[k]:!locks[k]});return b;}));}
+// put back whatever is held: S asks, was is where he stands. Uses feel.js's own list of what each hold covers
+function obey(S,was,held){const F=WanderFeel;S=full(S);was=full(was);const back=[];if(!F.HOLD||!F.DIALS)return{S,back};
+  for(const k of held){let hit=false;for(const d of F.HOLD[k]||[]){const i=F.DIALS.indexOf(d),[o,j]=d==='act'||d==='pace'||d==='stop'?[null,d]:i<6?['u',i]:['b',i-7],A=o?S[o]:S,B=o?was[o]:was;
+      if(typeof A[j]==='number'?Math.abs(A[j]-B[j])>.02:A[j]!==B[j])hit=true;A[j]=B[j];}if(hit)back.push(k);}
+  return{S,back};}
+
+/* ---------- the live wall: sixteen figures that never stop. A new walk is mixed into the one he is doing, foot for foot ---------- */
+const cast=Array.from({length:16},()=>null);                       // slot -> {mix:[{w,a}], phi: strides walked, tau: beats played, hold, dist: metres}
+// where in a walk's own cycle the left foot lands; phases of two walks are matched on those landings
+const stepsOf=(()=>{const m=new WeakMap();return w=>{let s=m.get(w);if(s)return s;const L=w.loop,H=L.H||L.P,W=w.world,at=[],put=t=>{const g=L.a+t%H,mir=L.half&&(t/H|0)%2;return W&&W[g*8+(mir?7:3)]>0;};
+  for(let t=0;t<L.P;t++)if(put(t)&&!put((t+L.P-1)%L.P))at.push(t);if(!at.length)at.push(0);s={at,P:L.P};m.set(w,s);return s;};})();
+const strideAt=(w,phi)=>{const{at,P}=stepsOf(w),n=at.length,i=((Math.floor(phi)%n)+n)%n,a=at[i],len=(i+1<n?at[i+1]:at[0]+P)-a||P;return{t:a+(phi-Math.floor(phi))*len,len};};
+const beatsOf=w=>w.beats&&w.beats.length?w.beats:[{act:'walk',from:0,to:w.frames-1}];
+const beatAt=(w,tau)=>{const b=beatsOf(w),i=Math.min(b.length-1,Math.max(0,Math.floor(tau))),q=b[i],k=tau>=b.length?1:tau-i;return{t:Math.min(w.frames-1,q.from+(q.to-q.from)*k),len:Math.max(1,q.to-q.from),i,n:b.length};};
+const REST=14;                                                     // frames a take holds its last pose before it plays again
+const newest=p=>p.mix[p.mix.length-1].w;
+function put(i,w){let p=cast[i];if(!p){cast[i]={mix:[{w,a:1}],phi:cast[0]?cast[0].phi:0,tau:0,hold:0,dist:0,only:null};return;}
+  if(newest(p)===w)return;const o=newest(p);if(w.K&&o.K){const a=beatsOf(o).map(b=>b.act).join(),b=beatsOf(w);if(a!==b.map(q=>q.act).join())p.tau=p.tau/beatsOf(o).length*b.length;}else if(w.K)p.tau=0;p.hold=0;
+  p.mix=p.mix.filter(m=>m.w!==w);p.mix.push({w,a:0});if(p.mix.length>4){const d=p.mix.shift();p.mix.forEach(m=>m.a/=1-d.a||1);}}
+function stepCast(p,ticks,dt){
+  if(p.mix.length>1){const k=1-Math.exp(-dt/.055),n=p.mix[p.mix.length-1];for(const m of p.mix)if(m!==n)m.a*=1-k;n.a+=(1-n.a)*k;if(p.mix[0].a<.012)p.mix.shift();if(n.a>.985)p.mix=[{w:n.w,a:1}];}
+  if(!ticks)return;const n=newest(p);
+  let len=0,go=0,all=0;for(const m of p.mix)if(!m.w.K){const s=strideAt(m.w,p.phi),g=m.w.loop.a+Math.floor(s.t)%(m.w.loop.H||m.w.loop.P),F=m.w.root.length/3-2,q=Math.min(F,g);len+=s.len*m.a;go+=(m.w.root[(q+1)*3]-m.w.root[q*3])*m.a;all+=m.a;}
+  if(all){p.phi+=ticks/(len/all);p.dist+=go/all*ticks;if(p.phi>1e5)p.phi-=1e5;}
+  if(n.K){for(let t=ticks;t>0;t--){const b=beatAt(n,p.tau),end=p.only!=null?Math.min(b.n,p.only+1):b.n;if(p.tau>=end-1e-6){if(++p.hold>=REST){p.tau=p.only||0;p.hold=0;}}else p.tau=Math.min(end-(p.only!=null&&end<b.n?1e-4:0),p.tau+1/b.len);if(p.tau>=end-2e-4)p.tau=p.only!=null&&end<b.n?end-1e-7:end;}}
+}
+// one mixed pose, written into a two-frame stand-in that engine.js can draw. Points: 10 of the body, then 10 a side, as draw.mjs lists them
+const NP=30,N3=NP*3,buf=new Float32Array(N3),buf2=new Float32Array(N3),sum=new Float64Array(N3),TIP=[[8,3],[9,5]];
+const flipOf=j=>{const q=j/3|0;return(q<10?q:q<20?q+10:q-10)*3+j%3;};const FLIP=Int16Array.from({length:N3},(_,j)=>flipOf(j));
+function readPose(out,w,g,mir){const D=w.pts,last=w.frames-1;g=clamp(g,0,last);const i=Math.min(last-1,Math.floor(g)),u=g-i,a=i*N3,b=a+N3;
+  if(!mir)for(let j=0;j<N3;j++)out[j]=D[a+j]*(1-u)+D[b+j]*u;
+  else{for(let j=0;j<N3;j++){const m=FLIP[j],v=D[a+m]*(1-u)+D[b+m]*u;out[j]=j%3?v:-v;}for(const[p,c]of TIP)for(let k=0;k<3;k++)out[p*3+k]=2*out[c*3+k]-out[p*3+k];}}
+function pose(out,w,t){if(w.K)return readPose(out,w,t,false);const L=w.loop,H=L.H||L.P,g=L.a+t%H,mir=!!L.half&&Math.floor(t/H)%2===1;readPose(out,w,g,mir);
+  const e=Math.min(6,H/3),q=L.a+H-g;if(q<e&&L.gap>1e-4&&g-H>-3){readPose(buf2,w,g-H,L.half?!mir:mir);const k=1-q/e;for(let j=0;j<N3;j++)out[j]=out[j]*(1-k)+buf2[j]*k;}}
+const stand={frames:2,pts:new Float32Array(N3*2),ex:new Float32Array(64),root:new Float32Array(6),plain:false,loop:{a:0,H:1,P:1,half:false,gap:0},S:null,world:new Float32Array(16)};
+const canMix=w=>w.pts&&w.pts.length===w.frames*N3;
+function mixed(p){sum.fill(0);let all=0;for(const m of p.mix){if(!canMix(m.w))continue;pose(buf,m.w,m.w.K?beatAt(m.w,p.tau).t:strideAt(m.w,p.phi).t);for(let j=0;j<N3;j++)sum[j]+=buf[j]*m.a;all+=m.a;}
+  for(let j=0;j<N3;j++)stand.pts[j]=stand.pts[j+N3]=sum[j]/all;const S=newest(p).S||null;stand.S=S&&S.b?{...S,b:[...S.b.slice(0,8),0]}:null;return stand;}
+
+/* ---------- aiming the wall: sixteen states now, the walks as they are planned, nearest first ---------- */
+let A=null,G=0,due=null,cutTell=[];// a drag cuts the next wall only once a few figures of the last one are in, so a slow phone still sees every cut move
+const cutDone=()=>new Promise(r=>cutTell.push(r));                                           // A: the atlas, when it is there. G: which wall is being built. due: that wall
+const flatOf=X=>isTake(X)?X.beats.flatMap((b,i)=>{const S=beatS(X,i);return[...S.u,S.pace,...S.b,(b.t||0)/2];}):(S=>[...S.u,S.pace,...S.b])(full(X));
+const farOf=(a,b)=>{if(a.length!==b.length)return 9;let s=0;for(let i=0;i<a.length;i++)s+=(a[i]-b[i])**2;return Math.sqrt(s);};
+// keep every figure as close as it can be to what it is already doing: the centre stays first, the rest pair off by likeness
+function seat(X){if(X.length<3||X.length!==shown.length||shown.some(w=>!w))return X;const F=X.map(flatOf),H=shown.map(w=>flatOf(xOf(w))),L=[],out=[X[0]],used=new Set();
+  for(let i=1;i<X.length;i++)for(let j=1;j<X.length;j++)L.push([farOf(F[i],H[j]),i,j]);L.sort((a,b)=>a[0]-b[0]);const from=[0];for(const[,i,j]of L)if(!out[j]&&!used.has(i)){out[j]=X[i];from[j]=i;used.add(i);}order16=from;return out;}
+let order16=null;                                                // who sits where: kept for as long as a finger is on the dial
+// sixteen ways to do one take: the world, the marks and any held beat stay; the body and the time of each beat are what varies
+async function waysOf(K,reach,seed,held){
+  const c=mainS(K),n=[...c.u,c.pace,...c.b],stay=new Set(heldList().flatMap(k=>WanderFeel.HOLD&&WanderFeel.HOLD[k]||[])),D=WanderFeel.DIALS||[];let near=null;
+  if(A)try{near=(await A.fold({center:c,reach,count:16,seed,...(anyHeld()?{locks}:{})})).map(S=>flatOf(S).map((v,i)=>v-n[i]));}catch(e){}
+  let s=(seed||7)%2147483646+1;const rnd=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<5;i++)rnd();
+  return Array.from({length:16},(_,q)=>{if(!q)return K;const d=near&&near[q]||n.map((v,i)=>stay.has(D[i])?0:(rnd()*2-1)*(.05+.55*reach)*(i<6?1:i===6?.6:.8)),J=deep4(K);
+    J.beats.forEach((b,i)=>{if(held.has(i))return;const S=beatS(K,i),m=(x,j)=>stay.has(D[j])?x:clamp(x+d[j]);b.S={...S,pace:m(S.pace,6),u:S.u.map((x,j)=>m(x,j)),b:S.b.map((x,j)=>m(x,j+7))};
+      if(b.t&&!stay.has('pace'))b.t=Math.max(.15,b.t*(1+(rnd()*2-1)*.45*reach));});for(const i of held)J.beats[i]=deep4({...K.beats[i],S:beatS(K,i)});return J;});}
+// -> the sixteen walks once all are in, or null if a newer wall took over
+// final: he has settled on it, so a take gets feel.js's own fold, which plans many and throws away those that do not solve it
+const pinBeats=(K,X,held)=>{if(!held.size||!isTake(K)||!isTake(X)||K.beats.length!==X.beats.length)return K;const J=deep4(K);for(const i of held)J.beats[i]=deep4({...X.beats[i],S:beatS(X,i)});return J;};
+const depthOf=v=>Math.min(anyHeld()?3:4,Math.max(1,Math.ceil(v*4)));   // the dial on a loosened wall: one more layer comes loose at each quarter. With something held, the big shape never does
+let looseNow=null;                                               // which dials are loose on the wall being aimed
+async function aimWall({X,reach,seed=7,quick,final,states,held=pinned,only,drag,loose,...o}){
+  const g=++G;let list=states,slid=false;
+  if(!list&&loose&&!isTake(X)){const q=await work('roam',{center:full(X),depth:depthOf(reach),seed,...(anyHeld()?{locks}:{})}).catch(()=>null);if(g!==G)return null;if(q){list=q.states;looseNow=q.moved;}}
+  if(!list&&final&&isTake(X)&&!only){const q=await fold(X,reach,seed,o).catch(()=>null);if(g!==G)return null;if(q)list=q.walks.map(w=>pinBeats(xOf(w),X,o.from&&!sameActs(o.from,X)?new Set():pinned));}
+  if(!list&&isTake(X)){list=await waysOf(X,reach,seed,held);if(g!==G)return null;}
+  if(!list&&A)try{const q=await A.fold({center:full(X),reach,count:16,seed,...(anyHeld()?{locks}:{}),...o,...(final?{}:{rough:true}),drag:!!drag});if(g!==G)return null;if(q&&q.length){list=q;if(drag&&order16&&order16.length===q.length){list=order16.map(i=>q[i]);slid=true;}}}catch(e){}
+  if(!list){const q=await fold(X,reach,seed,{...o,...(quick?{probes:23}:{})});if(g!==G)return null;list=q.walks.map(xOf);}
+  if(!slid)list=seat(list);
+  if(grid(list.length)[0]!==grid(shown.length)[0]||list.length!==shown.length){const w=await Promise.all(list.map(getWalk));if(g!==G)return null;shown=w;cast.fill(null);w.forEach((k,i)=>put(i,k));lay(w.length);dirty=true;settled();return w;}
+  return fill(list,g);
+}
+function fill(list,g){return new Promise((yes,no)=>{
+  if(due)due.yes(null);const got=list.map(()=>null);let left=list.length;const c=flatOf(list[0]),order=list.map((x,i)=>[i?farOf(flatOf(x),c)+.001:0,i]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]),need=[];
+  const bad=[],patch=()=>{if(!left||bad.length<left)return;const w=got.find(Boolean);if(w)bad.splice(0).forEach(i=>seatIn(i,w));else{due=null;no(Error('engine'));}},skip=i=>{if(g!==G||got[i]||bad.includes(i))return;bad.push(i);patch();};
+  const seatIn=(i,w)=>{if(got[i]||g!==G)return;got[i]=w;if(shown===base)shown=base=shown.slice();shown[i]=w;put(i,w);dirty=true;if(list.length-left>=3)cutTell.splice(0).forEach(f=>f());if(!--left){due=null;settled();yes(got);}else patch();};let base=shown;
+  due={g,yes,seatIn,skip,no};for(const i of order){const w=cache.get(keyOf(list[i]));if(w)seatIn(i,w);else need.push({g,i,own:!i,x:isTake(list[i])?list[i]:full(list[i])});}
+  if(!need.length)return;const mine=due;
+  const team=long&&crew.length>1?crew.slice(1):crew;if(crew.length){crew.forEach(w=>team.includes(w)||w.postMessage({line:[]}));team.forEach((w,k)=>w.postMessage({line:need.filter(q=>q.i%team.length===k)}));}
+  else(async()=>{for(const q of need){if(g!==G)return;try{mine.seatIn(q.i,cache.get(keyOf(q.x))||file(await here(()=>WORK(E,'plan',q.x))));}catch(e){mine.skip(q.i);}}})();   // no crew when it began: finish it here, not behind their start-up
+});}
+onLive=d=>{if(d.err){if(due&&due.g===d.g){due.skip(d.i);}return;}const k=keyW(d.out),w=cache.get(k)||file(d.out);if(due&&due.g===d.g)due.seatIn(d.i,w);};
+let calm=0;function settled(){clearTimeout(calm);calm=setTimeout(()=>inspect(shown),260);}   // faults are read once the wall stops changing
+function show(w){++G;if(due){due.yes(null);due=null;}if(w.length!==shown.length)cast.fill(null);shown=w;lay(w.length);w.forEach((k,i)=>k&&put(i,k));dirty=true;settled();}
+const grid=n=>{const c=Math.min(4,Math.ceil(Math.sqrt(n||16)));return[c,Math.ceil((n||16)/c)];};   // everything held can leave fewer than 16
+function lay(n){const[c,q]=grid(n);tiles.style.gridTemplate='repeat('+q+',1fr)/repeat('+c+',1fr)';[...tiles.children].forEach((b,i)=>b.hidden=i>=n);}
+function addNode({S,reach,walks:ws,text='',said='',aside='',kind,seed,focus,parent=cur}){
+  const n={id:uid(),parent:parent||null,...bare(S),reach:r4(reach),...(isTake(S)?{ks:ws.map(w=>deep4(xOf(w))),...(pinned.size?{pinned:[...pinned]}:{})}:{w:ws.flatMap(w=>pack(w.S||w.u))}),text,note:said,...(aside?{aside}:{}),kind,seed,locks:heldList(),...(focus&&focus.length?{focus}:{}),t:Date.now()};
+  const up=nodes.get(n.parent);if(up&&up.on&&kind!=='words'&&up.text===text)n.on=true;
+  nodes.set(n.id,n);return n;
+}
+function goTo(id,ms){if(cur!==id)live=null;cur=id;stale=false;const n=nodes.get(id),g=G;pinned=new Set(n.pinned||[]);walksOf(n).then(w=>{if(cur===id&&g===G){shownFor=id;   /* (words that came in meanwhile have a newer wall on its way: that one wins) */ show(w,ms);}}).catch(()=>note(null,'That wall did not load.'));setDial(n.reach);drawTrail();try{localStorage.setItem(LS+'.cur',id);}catch(e){}}
+function visit(n,ms){acted=true;saveNode(n);goTo(n.id,ms);}
+
+let wandering=false,pinned=new Set();                             // pinned: beats of the take held as they are
+const lineOf=n=>n.kind==='mend'?n.aside:[n.note,n.aside].filter(Boolean).join(' ');
+const aimOf=n=>n.focus&&n.focus.length?{focus:n.focus}:{};
+async function wander(S){
+  if(wandering)return;wandering=true;$('from').textContent='Wandering';const n=nodes.get(cur),seed=Math.random()*1e9|0,from='From '+(view.src==='wall'?'walk ':'keep ')+(view.i+1)+'.';signal('grabbed',S);
+  let w;try{w=await aimWall({X:S,reach:n.reach,seed,final:true,...aimOf(n)});}catch(e){say(['That wall did not build. Let a hold go and try again.','']);return;}finally{wandering=false;$('from').textContent='Wander from here';}
+  if(!w||cur!==n.id)return;close();visit(addNode({S,reach:n.reach,walks:w,text:n.text,said:n.note,kind:'wander',seed,focus:n.focus}));note(n.note||from,(n.note?from:'')+few(w));
+}
+const few=w=>w.length<16&&w[0].K?' Only '+w.length+' ways solved it.':w.length<16?' Everything asked for is held, so '+(w.length===1?'one walk.':w.length+' walks.'):'';
+// Guess: every pick on the way here, oldest first, becomes evidence; the next wall is drawn from what is still likely. Labelled as a guess, and scored on his own past picks.
+const SAY={swing:'legs',stride:'steps',lead:'knees',lift:'foot height',pace:'speed',loose:'bounce',stop:'pauses'};
+const looseLine=()=>looseNow&&looseNow.length?(looseNow.length>9?(q=>q.length?'Only his '+q.join(', ').replace(/, ([^,]*)$/,' and $1')+' stay.':'Everything is loose.')([...WanderFeel.DIALS,'stop'].filter(d=>!looseNow.includes(d)).map(d=>SAY[d]||d)):'Loose: '+[...new Set(looseNow.map(d=>SAY[d]||d))].slice(0,looseNow.length>5?5:9).join(', ')+(looseNow.length>5?' and more':'')+'. The rest is still him.'):'';
+// Loosen: a pick like Wander, but the wall keeps his big shape and lets the small layers go. The dial then turns depth.
+async function loosen(S){
+  if(wandering)return;wandering=true;$('loosen').textContent='Loosening';const n=nodes.get(cur),seed=Math.random()*1e9|0,v=.5;signal('grabbed',S);let w;
+  try{w=await aimWall({X:S,reach:v,seed,loose:true});}catch(e){}finally{wandering=false;$('loosen').textContent='Loosen him';}
+  if(!w||cur!==n.id)return w||say(['That wall did not build. Let a hold go and try again.','']);
+  const k=addNode({S,reach:v,walks:w,text:n.text,said:'Loosened.',aside:looseLine(),kind:'loosen',seed});k.loose=true;close();visit(k);note(k.note,k.aside);
+}
+// A keep on any wall along the way counts too: it is the strongest thing he says. The same walk kept and then picked up counts once.
+function picksTo(id){const out=[],put=(n,S,at)=>{const w=wallS(n).map(full),k=keyOf(S),t=w.findIndex(x=>keyOf(x)===k);if(t>=0&&!out.some(q=>q.node===n.id&&q.t===t&&!q.stay))out.push({node:n.id,wall:w,t,at});};
+  let kid=null;for(let n=nodes.get(id);n;kid=n,n=nodes.get(n.parent)){if(isTake(centre(n)))continue;for(const q of keeps.values())if(q.node===n.id&&!isTake(sOf(q)))put(n,sOf(q),q.t);
+    const p=nodes.get(n.parent);if(!p||isTake(centre(p)))continue;
+    if(n.kind==='stretch'){if(!kid||kid.kind!=='stretch')out.push({node:p.id,wall:wallS(p).map(full),t:0,stay:true,at:n.t});}          // he kept the walk he had over all of these: counted once, however often the dial moved
+    else if(n.kind==='wander'||n.kind==='loosen')put(p,centre(n),n.t);}
+  return out.sort((a,b)=>a.at-b.at).slice(-14);}
+async function guessWall(){
+  if(wandering||busy||!cur)return;const n=nodes.get(cur),C=centre(n),picks=picksTo(cur);
+  if(isTake(C))return note('It can only guess on plain walks so far.');if(!picks.some(q=>!q.stay))return note('It needs a pick first.','Tap a walk, then Wander from here.');
+  wandering=true;$('guess').textContent='Guessing';let q,w;const seed=Math.random()*1e9|0,stay=heldList().flatMap(k=>WanderFeel.HOLD&&WanderFeel.HOLD[k]||[]);
+  try{q=await work('dream',{center:full(C),picks,seed,stay});if(q)w=await aimWall({X:C,reach:n.reach,seed,states:q.states});}catch(e){}finally{wandering=false;$('guess').textContent='Guess for me';}
+  if(!w||cur!==n.id)return note('No guess this time.','Try again in a moment.');
+  const np=picks.filter(q=>!q.stay).length,said='A guess, from '+np+(np===1?' pick.':' picks.'),aside=q.of>0?'Your past picks made its top 3: '+q.top+' of '+q.of+'. Luck gets 1 in 5.':'';
+  visit(addNode({S:C,reach:n.reach,walks:w,text:n.text,said,aside,kind:'guess',seed,focus:n.focus}));note(said,aside);
+}
+// Mend: the same wall, with this walk mended and put first, as a new branch
+async function mendIt(){
+  if(wandering||!view)return;const v=view,i=v.i,S=sNow(),n=nodes.get(cur),was=faultsOf(v.list[i])||[];wandering=true;v.took=true;$('mend').textContent='Mending';let m,w;
+  try{m=await work('mend',{S,locks:{...locks}});if(m)m.S=pinBeats(m.S,S,pinned);w=await getWalk(m.S);}catch(e){}finally{wandering=false;$('mend').textContent='Mend it';}
+  if(view!==v||v.i!==i||cur!==n.id)return;if(!m||!w)return say(['That one would not mend.','']);if(m.same)return say(['No nearby walk was better.',anyHeld()?'Letting a hold go may help.':'']);
+  signal('grabbed',S);const at=v.src==='wall'?i:-1,list=[w,...v.src==='wall'?v.list.filter((_,j)=>j!==at):shown.slice(0,15)];
+  const left=m.left.map(f=>f.id),gone=was.filter(f=>!left.includes(f.id)).map(f=>SHORT[f.id]||f.id),k=addNode({S:m.S,reach:n.reach,walks:list,text:n.text,said:n.note,aside:'Mended'+(gone.length?': '+gone.join(', '):' a little')+'.'+(left.length?' Still there: '+left.map(x=>SHORT[x]||x).join(', ')+'.':''),kind:'mend',seed:n.seed,focus:n.focus});
+  await inspect([w]);tiles.style.visibility='hidden';acted=true;saveNode(k);cur=k.id;shownFor=k.id;show(list);setDial(k.reach);drawTrail();try{localStorage.setItem(LS+'.cur',cur);}catch(e){}
+  view={...v,src:'wall',i:0,el:reach(0),list:list.slice(),node:k.id,took:true,off:0,slide:null};timeline();note(lineOf(k),cap(m.moved)+'.');label();say(head);dirty=true;
+}
+const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+
+/* ---------- words ---------- */
+let sampleNo=false,ask=0;const sampleP=use('sample');let sample=null;sampleP.then(s=>sample=s);
+let live=null,allowed=false,asking=null,sent=0,got=0,waiting=null,beat=null;   // live: what the unsent words have made. beat: the one beat the text field speaks to
+const sayWait=ms=>new Promise(r=>setTimeout(r,ms,'late'));
+const base0=()=>{const X=centre(nodes.get(cur));return beat!=null&&isTake(X)?beatS(X,beat):X;};
+const solve=(t,X,o)=>{const f=WanderWords.live||WanderWords.local,a=f(t,X,o);
+  if(beat==null&&isTake(X)&&((a.cannot||[]).length||/^cannot/i.test(a.note||''))){const b=f(t,mainS(X),o);if(goodTake(b.take)&&(b.take.world||[]).length&&!(b.cannot||[]).length)return b;}   // a new scene, not a note on this one
+  return a;};
+// '8|' is the format of the answers: raise it when words.js or engine.js change what an answer means. Old ones stay stored and are not used.
+// answers are remembered by the words AND where he stood, since "heavier" means something else from another walk
+const keyWords=(t,X)=>{let k;try{k=WanderWords.key&&WanderWords.key(t,X);}catch(e){}return'8|'+(k||t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim())+'|'+keyOf(X);};
+const idOf=k=>{let a=2166136261,b=5381;for(let i=0;i<k.length;i++){a=Math.imul(a^k.charCodeAt(i),16777619)>>>0;b=(Math.imul(b,33)+k.charCodeAt(i))>>>0;}return'a'+a.toString(36)+b.toString(36);};
+// what an answer asks for, read against where he stands. Changes nothing
+const sameActs=(a,b)=>isTake(a)&&isTake(b)&&a.beats.length===b.beats.length&&a.beats.every((q,i)=>q.act===b.beats[i].act);
+function reading(a,text,X){
+  const cannot=(a.cannot||[]).slice(),can=x=>!E.acts||E.acts.includes(x),was=isTake(X)?mainS(X):full(X);let acts=(a.acts||[]).filter(x=>can(x)||(cannot.push(x),false)),C,back=[];
+  if(goodTake(a.take)&&E.take&&beat==null){C=deep4(a.take);if(sameActs(X,C))C.beats.forEach((b,i)=>{if(pinned.has(i)){const{on,obj}=b,k=deep4({...X.beats[i],S:beatS(X,i)});if(JSON.stringify(X.props||[])!==JSON.stringify(C.props||[])){delete k.prop;if(b.prop!==undefined)k.prop=b.prop;}if(JSON.stringify(X.world||[])!==JSON.stringify(C.world||[])){delete k.on;delete k.obj;if(on!==undefined)k.on=on;if(obj!==undefined)k.obj=obj;}C.beats[i]=k;}else if(anyHeld()&&b.S){const q=obey(b.S,beatS(X,i),heldList());b.S=q.S;back.push(...q.back);}});}
+  else{if(goodTake(a.take)&&!E.take)cannot.push('a whole take');let S=full(a.center||was);if(!can(S.act)&&beat==null){if(!cannot.some(c=>c.startsWith(S.act)))cannot.push(S.act);S.act=was.act;S.pace=was.pace;}const q=obey(S,was,heldList());S=q.S;back=q.back;
+    if(isTake(X)&&keyOf(S)!==keyOf(was)){C=deep4(X);C.beats.forEach((b,i)=>{if(pinned.has(i))return;const o=beatS(X,i),m=(x,j,k)=>clamp(x+(k[j]));const du=S.u.map((v,j)=>v-was.u[j]),db=S.b.map((v,j)=>v-was.b[j]);b.S={...o,u:o.u.map((v,j)=>m(v,j,du)),pace:clamp(o.pace+S.pace-was.pace),b:o.b.map((v,j)=>m(v,j,db))};});}   // a word about the whole take moves every beat the same way
+    else C=isTake(X)?X:S;}
+  const first=(a.note||text).replace(/[.\s]+$/,'')+'.',parks=a.elsewhere||[];
+  const said=first.toLowerCase(),no=[...new Set(cannot)].filter(c=>!(/can.?t|cannot/.test(said)&&said.includes(String(c).toLowerCase().split(',')[0])));
+  const aside=[no.length?'Can\u2019t yet: '+no.join(', ')+'.':'',parks.length&&!/parked/i.test(first)?'Parked: '+[...new Set(parks.map(e=>e.part))].join(', ')+'.':'',back.length?'Still held: '+[...new Set(back)].join(', ')+'.':''].filter(Boolean).join(' ');
+  const add=HOLD.filter(k=>a.locks&&a.locks[k]&&!locks[k]),moved=keyOf(C)!==keyOf(X);
+  return{C,acts,first,aside,add,parks,hold:isTake(X)&&isTake(C)&&X.beats.length===C.beats.length&&Array.isArray(a.hold)?a.hold:[],mend:a.mend||[],reach:a.reach,moved,still:!moved&&!add.length&&!(a.mend||[]).length&&acts.length<2&&!!(parks.length||cannot.length||back.length)};
+}
+// a change to one beat goes back into the take it came from
+function whole(R,X0){if(beat==null||!isTake(X0))return R;const K=deep4(X0),o=beatS(X0,beat),S=isTake(R.C)?mainS(R.C):R.C;K.beats[beat]={...K.beats[beat],S};const next=K.beats[beat+1];if(next&&!next.S)next.S=beatS(X0,beat+1);if(S.act!==o.act&&/^(walk|run|hop|skip)$/.test(K.beats[beat].act))K.beats[beat].act=S.act;return{...R,C:K};}
+const reqOf=(R,X0,seed)=>({X:R.C,reach:R.reach,seed,...(R.acts.length>1?{acts:R.acts}:{}),...(R.moved&&!isTake(R.C)&&!isTake(X0)?{from:full(X0)}:{}),...(isTake(R.C)&&beat!=null?{only:true,held:new Set(R.C.beats.map((_,i)=>i).filter(i=>i!==beat))}:isTake(R.C)&&isTake(X0)&&R.moved?{from:X0,held:new Set([...pinned,...R.hold])}:{})});
+function moveTo(a,text,sub,final){const X=base0(),X0=centre(nodes.get(cur)),R=whole(reading(a,text,X),X0),sig=keyOf(R.C)+R.reach+R.acts+R.add;note(R.first+(R.aside?' '+R.aside:''),sub||'');if(live&&live.sig===sig&&(live.final||!final||R.moved&&!isTake(R.C))){live.text=text;live.R=R;return live;}
+  const keep=locks;if(R.add.length)locks={...locks,...Object.fromEntries(R.add.map(k=>[k,true]))};live={text,sig,R,on:onLast(a,X0,R.C,text),at:cur,final,seed:live?live.seed:Math.random()*1e9|0};if(view&&view.src==='wall')follow();
+  const l=live,made=w=>{l.in=!!w;return w;};try{l.wall=R.still||!final&&!R.moved&&!R.add.length&&!R.mend.length&&R.acts.length<2?Promise.resolve(shown.slice()):aimWall({...reqOf(R,X0,l.seed),final}).catch(e=>{l.why=e;return null;});l.wall=l.wall.then(made);}finally{locks=keep;}return l;}
+// every keystroke and every spoken word
+let pause=0,quiet=0,settle=0;
+// are these words a note on the take he has, or a new thing? Kept with the wall, so a clip can say all that made it
+const onLast=(a,X,C,text)=>isTake(X)&&isTake(C)?!!((a.edit||[]).length||(a.hold||[]).length||sameActs(X,C)):/\b(more|less|but|same|now|then|also|keep|\w{3,}er)\b/i.test(text);
+// no wall for these words, twice: say why, put the words back, and nothing on the old wall can go to the film as if it were them
+let stale=false;
+function failed(text,e){console.warn('no wall:',String(e&&e.stack||e));document.body.classList.remove('wait');live=null;if(cur)goTo(cur);stale=true;
+  if(text&&!T.value){T.value=text;fit();}
+  const slow=!e||e.message==='late',held=anyHeld();note(slow?'That took too long, so there is no wall for it.':held?'He cannot do that with '+heldList().join(', ')+' held.':'One of those moves would not work out.',slow?'Your words are still here. Send them again.':held?'Let one go and send it again.':'Say it in fewer steps, or another way.');}
+function hear(spoken){
+  if(!E||!cur)return;const text=T.value.trim();clearTimeout(pause);clearTimeout(settle);clearTimeout(quiet);if(waiting)waiting.cut();
+  if(!text){if(live){live=null;drop();const n=nodes.get(cur);note(lineOf(n)||'Tap one. Or say it.');goTo(cur);if(view)follow();}return;}
+  acted=true;const X=base0(),k=keyWords(text,X),mem=solved.get(k);if(asking&&asking.k!==k)drop();
+  const old=mem&&mem.a;moveTo(old||solve(text,X),text,old?'Remembered.':'');
+  if(!old&&WanderWords.live)settle=setTimeout(()=>{if(T.value.trim()===text&&!waiting&&!asking)moveTo(solve(text,X,{final:true}),text);},450);   // he stopped: the last words count too
+  if(spoken)quiet=setTimeout(()=>{if(T.value.trim()===text)submit();},1200);
+  // ask early once he pauses, but never bring up the permission card in the middle of a sentence
+  if(!old&&allowed&&sample&&!sampleNo&&text.split(/\s+/).length>2)pause=setTimeout(()=>{const q=askModel(text,X,k);q.then(a=>{if(a&&asking===null&&T.value.trim()===text&&!waiting)moveTo(a,text,count());});},500);
+}
+const count=()=>'Sent '+sent+' characters, got '+got+'.';
+const drop=()=>{if(asking){asking.stop.abort();asking=null;}};
+function askModel(text,X,k){
+  if(asking&&asking.k===k)return asking.p;drop();let q;try{q=WanderWords.prompt(text,X);}catch(e){}if(typeof q!=='string')return Promise.resolve(null);sent+=q.length;
+  const me={k,stop:new AbortController()};asking=me;
+  return me.p=Promise.resolve().then(()=>sample.json(q,{modelTier:'default',signal:me.stop.signal})).then(v=>{if(me.stop.signal.aborted||v==null)return null;allowed=true;got+=JSON.stringify(v).length;const a=WanderWords.parse(v,X,text);
+    if(a&&!solved.has(k)){const keep=JSON.parse(JSON.stringify(a));solved.set(k,{a:keep});save('solved',idOf(k),{key:k,text,a:keep,t:Date.now()});}return a;},e=>{if(e&&e.code==='not_granted')sampleNo=true;else if(e&&typeof e.text==='string'&&!me.stop.signal.aborted){got+=e.text.length;try{return WanderWords.parse(e.text,X,text);}catch(_){}}return null;}).finally(()=>{if(asking===me)asking=null;});
+}
+async function send(text){
+  const me=++ask,X=base0(),k=keyWords(text,X),mem=solved.get(k),from=cur,b=beat;acted=true;if(waiting)waiting.cut();clearTimeout(pause);clearTimeout(settle);clearTimeout(quiet);
+  const old=mem&&mem.a,done=()=>{if(me===ask)document.body.classList.remove('wait');};let a=old,sub=sent?count():'Remembered.',late=null;
+  if(!a){moveTo(solve(text,X,{final:true}),text,sample&&!sampleNo?'Asking.':'');
+    if(sample&&!sampleNo){document.body.classList.add('wait');const call=askModel(text,X,k);let cut;const w=waiting={cut:()=>cut('late'),end:null};w.done=new Promise(r=>w.end=r);
+      a=await Promise.race([call,sayWait(live&&isTake(live.R.C)?20000:8000),new Promise(r=>cut=r)]);if(waiting===w)waiting=null;if(a==='late'){a=null;late=call;}sub=a?count():'Guessed. '+count();w.landed=w.end;}
+    else sub='Guessed offline. Nothing sent.';}
+  if(me!==ask)return;const before={...locks};
+  const id=await land(a||solve(text,X,{final:true}),{me,text,sub,at:from,b}).catch(e=>{if(me===ask)failed(text,e);});done();
+  if(!late){sent=got=0;return;}
+  // a slow answer (the first one waits on a permission card) still lands, beside the guess, if he has not moved on
+  if(id){const v=await late;if(v&&me===ask&&cur===id&&!view&&!pair&&!dragging&&!T.value){setLocks(before);const n=nodes.get(id);if(id!==from){cur=from;live=null;}await land(v,{me,text,sub:count(),at:id===from?from:n.parent,b}).catch(()=>{});if(cur===from&&id!==from)goTo(id);}}sent=got=0;
+}
+// make it real: hold, mend, park, then one new wall on the trail
+async function land(a,{me,text,sub,at,b}){
+  const open1=view,l=moveTo(a,text,sub,true),R=l.R,n0=nodes.get(at);if(R.add.length)setLocks({...locks,...Object.fromEntries(R.add.map(k=>[k,true]))});for(const e of R.parks)parkIt(e,text,n0);
+  if(R.still){live=null;return at;}   // nothing about the walk changed: no new wall
+  if(isTake(R.C)&&!sameActs(centre(n0),R.C))pinned=new Set();   // another scene: beats held in the last one mean nothing here
+  let C=R.C,w;if(R.mend.length){const m=await work('mend',{S:C,ids:R.mend,locks:{...locks}}).catch(()=>null);if(me!==ask)return null;if(m&&!m.same){C=pinBeats(m.S,R.C,pinned);w=await aimWall({...reqOf(R,centre(n0),l.seed),X:C,final:true});}}
+  if(!w)w=await l.wall;if(me!==ask||live!==l)return null;
+  if(!w){w=await aimWall({...reqOf(R,centre(n0),l.seed+1),X:C,final:true}).catch(e=>{l.why=e;return null;});if(me!==ask||live!==l)return null;}   // once more before giving up
+  if(!w)throw l.why||Error('late');
+  const miss=(w[0].missed||[]).map(q=>String(q.words||q).replace(/[.\s]+$/,'')+'.').join(' '),aside=[R.aside,miss].filter(Boolean).join(' ');
+  if(view&&view===open1&&b==null)close();const n=addNode({S:C,reach:a.reach,walks:w,text,said:R.first,aside,kind:'words',seed:l.seed,parent:at});if(R.acts.length>1)n.acts=R.acts;if(b!=null)n.beat=b;if(l.on)n.on=true;const pins=pinned;if(isTake(C)&&pins.size)n.pinned=[...pins];
+  live=null;visit(n);note(R.first+(aside?' '+aside:''),sub+few(w));if(view)follow();return n.id;
+}
+
+/* ---------- parked: notes that belong to light, colour, sound... kept for whoever does that part ---------- */
+function parkIt(e,text,n){if([...parked.values()].some(p=>p.part===e.part&&p.text===text))return;saveNode(n);const id=uid(),d={part:e.part,words:e.words||text,text,node:n.id,t:Date.now()};parked.set(id,{...d,id});save('parked',id,d);drawPark();}
+const byPart=()=>{const m=new Map();for(const p of[...parked.values()].sort((a,b)=>a.t-b.t))(m.get(p.part)||m.set(p.part,[]).get(p.part)).push(p.words);return m;};
+function drawPark(){const n=parked.size;$('park').hidden=!n;$('log').hidden=!!n;$('park').textContent='Parked '+n;}
+$('park').onclick=()=>{$('plist').replaceChildren(...[...byPart()].flatMap(([k,l])=>[['dt',cap(k)],...l.map(w=>['dd',w])]).map(([t,x])=>{const e=document.createElement(t);e.textContent=x;return e;}));$('pcopy').textContent='';sheet=true;app.classList.add('away');$('parked').hidden=false;dirty=true;$('pback').focus();};
+$('pback').onclick=()=>{sheet=false;$('parked').hidden=true;app.classList.remove('away');$('park').focus({preventScroll:true});dirty=true;};
+$('pall').onclick=async()=>{const t=[...byPart()].map(([k,l])=>cap(k)+'\n'+l.map(w=>'- '+w).join('\n')).join('\n\n');$('pcopy').textContent=await clip2(t)?'Copied.':'Copy was blocked. Select the text above.';};
+
+const T=$('t'),fit=()=>{T.style.height='50px';T.style.height=Math.min(98,Math.max(50,T.scrollHeight))+'px';};
+const submit=()=>{const v=T.value.trim();clearTimeout(quiet);if(!v||!E||!cur)return T.focus();if(mic)mic.stop();T.value='';fit();T.blur();send(v).catch(e=>failed(v,e));};
+$('bar').onsubmit=e=>{e.preventDefault();submit();};
+T.oninput=()=>{fit();hear();};T.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
+{const h=window.claude&&claude.hot;if(h&&h.snapshot){h.snapshot(()=>({t:T.value}));if(h.ready)h.ready(d=>{if(d&&d.t&&!T.value){T.value=d.t;fit();hear();}});}}
+
+let mic=null;use('dictation').then(d=>{
+  if(!d)return;const b=$('mic');let on=false,base='',muted=true;b.hidden=false;
+  const put=x=>{if(!muted){T.value=(base?base+' ':'')+x;fit();hear(true);}};
+  d.onPartial(({text})=>put(text));d.onFinal(({text})=>{put(text);if(!muted)base=T.value.trim();});
+  d.onState(({state})=>{on=state==='listening';b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Stop talking':'Talk');});
+  b.onclick=()=>{if(on){d.stop().catch(()=>{});return;}base=T.value.trim();muted=false;d.start().catch(e=>{if(e&&e.code==='not_granted'){b.hidden=true;mic=null;}});};
+  mic={stop(){muted=true;base='';if(on)d.stop().catch(()=>{});}};
+});
+
+/* ---------- the stray dial ---------- */
+const dial=$('dial');let dragging=false,want=null,busy=false,dialV=.5,keyT=0;
+function setDial(v){dialV=clamp(v);const l=!!(nodes.get(cur)||{}).loose;$('endA').textContent=l?'details':'close';$('endB').textContent=l?'everything':'far out';dial.setAttribute('aria-label',l?'How deep it comes loose':'How far it may stray');dial.style.setProperty('--v',dialV);dial.setAttribute('aria-valuenow',Math.round(dialV*100));}
+const dialReq=(n,quick)=>({X:centre(n),reach:dialV,seed:n.seed||7,quick,...aimOf(n),...(n.acts?{acts:n.acts}:{}),...(n.loose?{loose:true}:{})});
+let slides=0;                                                    // cuts since the finger came down
+// with the atlas the wall is cut again on every frame of the drag; without it, as often as feel.js can fold
+async function refold(){
+  if(busy)return;busy=true;
+  while(want!=null){const n=nodes.get(cur);want=null;if(A||isTake(centre(n))){const p=aimWall({...dialReq(n),drag:slides++>0}).catch(()=>{});await new Promise(requestAnimationFrame);await Promise.race([p,cutDone()]);}
+    else{const t=now();await aimWall(dialReq(n,true)).catch(()=>null);await new Promise(q=>setTimeout(q,Math.max(30,(now()-t)*.3)));}}
+  busy=false;if(!dragging)commitDial();
+}
+const stretch=v=>{setDial(v);if(!E||!cur)return;if(waiting)waiting.cut();acted=true;want=dialV;preview=true;refold();};
+async function commitDial(){if(busy||want!=null||!preview)return;preview=null;slides=0;const n=nodes.get(cur),r=dialV;
+  if(live)return hear();if(Math.abs(r-n.reach)<.005)return goTo(cur);
+  const w=await aimWall({...dialReq(n),final:true}).catch(()=>null);if(!w){if(!dragging&&cur===n.id&&!live&&!due)note(null,'That wall did not build. Let a hold go.');return;}if(dragging||cur!==n.id)return;
+  const k=addNode({S:centre(n),reach:r,walks:w,text:n.text,said:n.note,kind:'stretch',seed:n.seed,focus:n.focus});if(n.acts)k.acts=n.acts;if(n.loose){k.loose=true;k.note='Loosened.';k.aside=looseLine();}signal('stretched',centre(n),k);visit(k);n.loose?note(k.note,k.aside):note(n.note||null,few(w).trim());}
+const at=e=>{const r=dial.getBoundingClientRect();return(e.clientX-r.left-24)/(r.width-48);};
+dial.onpointerdown=e=>{if(e.button)return;dragging=true;dial.setPointerCapture(e.pointerId);stretch(at(e));};
+dial.onpointermove=e=>{if(dragging)stretch(at(e));};
+dial.onpointerup=dial.onpointercancel=()=>{if(!dragging)return;dragging=false;commitDial();};
+dial.onkeydown=e=>{const d={ArrowRight:.05,ArrowUp:.05,ArrowLeft:-.05,ArrowDown:-.05,PageUp:.2,PageDown:-.2,Home:-1,End:1}[e.key];if(!d)return;e.preventDefault();
+  dragging=true;stretch(dialV+d);clearTimeout(keyT);keyT=setTimeout(()=>{dragging=false;commitDial();},500);};
+
+/* ---------- the wall and one walk, large ---------- */
+const tiles=$('tiles'),big=$('big'),reach=i=>tiles.children[i];
+for(let i=0;i<16;i++){const b=document.createElement('button');b.setAttribute('aria-label','Walk '+(i+1));b.tabIndex=i?-1:0;b.onclick=()=>open('wall',i,b);tiles.append(b);}
+tiles.onkeydown=e=>{const i=[...tiles.children].indexOf(document.activeElement),d=step(e.key);if(i<0||!d)return;e.preventDefault();const j=i+d;if(j<0||j>=shown.length)return;reach(i).tabIndex=-1;reach(j).tabIndex=0;reach(j).focus();};
+const step=k=>({ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4})[k]||0;
+const kept=()=>[...keeps.values()].sort((a,b)=>a.t-b.t);
+const listOf=s=>s==='wall'?shown.slice():kept().map(k=>walkOf(sOf(k))||(isTake(sOf(k))?{K:sOf(k)}:{S:sOf(k),u:k.u}));
+const sOf=k=>goodTake(k.k)?k.k:nums(k.s,18)?unpack(k.s):full(k.u),keptAs=S=>{const k=keyOf(S);return kept().find(q=>keyOf(sOf(q))===k);};
+function open(src,i,el){
+  if(waiting){waiting.cut();return setTimeout(()=>open(src,i,el),60);}if(!shown.length||view||dragging||src==='wall'&&!shown[i])return;
+  const r=el.getBoundingClientRect();view={src,i,el,list:listOf(src),from:r,t:now(),off:0,slide:null,node:cur,took:false};
+  big.hidden=false;tiles.style.visibility='hidden';$('play').classList.add('off');$('acts').classList.remove('off');setLocks(locks);$('holds').scrollLeft=0;inspect([view.list[i]]);timeline();label();say();$('from').focus({preventScroll:true});dirty=true;
+}
+const sNow=()=>{const w=view.list[view.i];return w.K?deep4(w.K):unpack(pack(w.S||w.u));};
+function label(){const f=faultsOf(view.list[view.i]);$('keep').textContent=keptAs(sNow())?'Copy':'Keep';if(!wandering)$('mend').hidden=!(f&&f.length);{const w=view.list[view.i];$('loosen').hidden=!(w&&!w.K&&full(xOf(w)).act==='walk')||beat!=null;}big.setAttribute('aria-label','Walk '+(view.i+1));
+  $('prev').hidden=$('next').hidden=false;$('prev').disabled=!view.i;$('next').disabled=view.i>=view.list.length-1;}
+/* a take, large: its beats under it. Tap one to jump there; then the words speak to that beat alone, and it can be held */
+const showing=()=>view&&(view.src==='wall'&&cast[view.i]||view.solo);
+// a beat's name, and what rides on it: a look, a reaction, a mood
+const nameOf=b=>b.act==='react'&&b.kind?b.kind:b.act==='step'?'step'+(b.off?' off':''):b.act.split(' ')[0],listed=v=>v==null||v===false?[]:Array.isArray(v)?v:[v];
+const ridesOf=b=>[...(b.pass!=null&&b.pass!==false&&b.act!=='hide'?['pass']:[]),...['creep','float','bonk'].filter(k=>b[k]),...(b.act==='jump'&&b.back?['bails out']:[]),...listed(b.mood).map(m=>m.kind||m),...listed(b.moodTo).map(m=>'to '+(m.kind||m)),...(b.act==='look'?[]:listed(b.look).map(l=>'looks '+(l.dir||l))),...listed(b.react).map(q=>q.kind||q)].filter(q=>typeof q==='string');
+const beatOf=(w,i)=>({...(w.K.beats.length===w.beats.length?w.K.beats[i]:{}),act:w.beats[i].act});
+let strip2=60;
+function timeline(){const w=view&&view.list[view.i],t=!!(w&&w.K&&w.beats),box=$('beats');box.hidden=!t;$('wall').classList.toggle('timed',t);if(!t){pick(null);return;}
+  if(beat!=null&&beat>=w.beats.length)pick(null);const bs=w.beats;strip2=bs.some((_,i)=>ridesOf(beatOf(w,i)).length)?76:60;$('wall').style.setProperty('--bh',strip2+'px');while(box.children.length>bs.length)box.lastChild.remove();while(box.children.length<bs.length){const b=document.createElement('button'),i=box.children.length;b.onclick=()=>pick(beat===i?null:i,true);box.append(b);}
+  bs.forEach((b,i)=>{const e=box.children[i];const B=beatOf(w,i),up=document.createElement('span'),nm=document.createElement('span'),ride=ridesOf(B);up.className='on';up.textContent=ride.join(', ');nm.textContent=nameOf(B);e.replaceChildren(up,nm);e.style.flexGrow=Math.max(1,b.to-b.from);e.setAttribute('aria-label','Beat '+(i+1)+', '+nameOf(B)+(ride.length?', '+ride.join(', '):'')+(pinned.has(i)?', held':''));e.setAttribute('aria-pressed',beat===i);});}
+function pick(i,jump){const p=showing();if(i==null&&beat==null)return;beat=i;const w=view&&view.list[view.i],on=i!=null,name=on?nameOf(beatOf(w,i)):'',verb=on?w.beats[i].act.split(' ')[0]:'';if(p){p.only=i;if(jump&&on){p.tau=i;p.hold=0;}}
+  $('from').hidden=on;(on?$('acts'):$('play')).insertBefore($('bar'),on?$('acts').querySelector('.two'):$('foot'));T.placeholder=!on&&film?'Say what he does':'Say how he '+(on?verb+(/ch$/.test(verb)?'es':'s'):'walks');T.setAttribute('aria-label',T.placeholder);
+  let h=$('pin');if(!h){h=document.createElement('button');h.id='pin';h.onclick=()=>{if(beat==null)return;pinned=new Set(pinned);pinned.has(beat)?pinned.delete(beat):pinned.add(beat);pick(beat);timeline();};$('holds').insertBefore(h,$('holds').children[1]);}
+  h.hidden=!on;h.textContent='this '+name;h.setAttribute('aria-pressed',on&&pinned.has(i));if(on)$('holds').scrollLeft=0;if(view)timeline0();dirty=true;}
+const timeline0=()=>[...$('beats').children].forEach((e,j)=>e.setAttribute('aria-pressed',beat===j));
+// while words are changing the wall, the open walk stays with its centre: the figure he is looking at becomes it
+function follow(){if(!view||view.src!=='wall')return;if(view.i&&cast[view.i]){[cast[0],cast[view.i]]=[cast[view.i],cast[0]];[shown[0],shown[view.i]]=[shown[view.i],shown[0]];view.i=0;view.el=reach(0);}view.list=shown;view.live=true;view.node=cur;}
+
+function close(){if(!view)return;const v=view;pick(null);view=null;$('beats').hidden=true;$('wall').classList.remove('timed');big.hidden=$('prev').hidden=$('next').hidden=true;say();tiles.style.visibility='';$('play').classList.remove('off');$('acts').classList.add('off');dirty=true;
+  shut=still.matches?null:{w:v.list[v.i],to:v.src==='wall'?v.i:-1,el:v.el,t:now()};if(v.el.isConnected)v.el.focus({preventScroll:true});}
+let shut=null;
+function move(d){if(!view)return;const j=view.i+d;if(j<0||j>=view.list.length)return view.slide={from:view.off,t:now()};
+  view.off+=Math.sign(d)*wallR().width;view.i=j;view.slide={from:view.off,t:now()};view.took=false;if(view.src==='wall')view.el=reach(j);else view.el=$('keeps').children[j]||view.el;view.solo=null;inspect([view.list[j]]);if(beat!=null)pick(null);timeline();label();say();dirty=true;}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('mend').onclick=mendIt;
+$('back').onclick=()=>{if(!view.took&&view.src==='wall')signal('left',sNow());close();};
+$('loosen').onclick=()=>{if(!view)return;view.took=true;loosen(sNow());};
+$('from').onclick=()=>{if(!view)return;view.took=true;wander(sNow());};
+$('keep').onclick=()=>{const S=sNow(),k=keptAs(S);if(k)return copy(S);view.took=true;acted=true;signal('grabbed',S);
+  const id=uid(),d={node:cur,...bare(S),t:Date.now()};keeps.set(id,{...d,id});save('keeps',id,d);drawKeeps();drawTrail();label();say([$('note').textContent,'Kept.']);};
+async function clip2(s){try{await navigator.clipboard.writeText(s);return true;}catch(e){const x=document.createElement('textarea');x.value=s;x.style.cssText='position:fixed;top:0;opacity:0;font-size:16px';document.body.append(x);x.select();let ok=false;try{ok=document.execCommand('copy');}catch(_){}x.remove();return ok;}}
+const v38Of=S=>{const o={};E.axes.forEach((a,i)=>o[a.name]=r4(a.min+(a.max-a.min)*S.u[i]));return{motion:{gait:S.act,timing:o},pace_mps:r4(E.speedOf?E.speedOf(S.act,S.pace):.35+1.85*S.pace),body:Object.fromEntries((E.body||['lean','chest','hips','shoulders','weight','head','loose','squash','stretch']).map((n,i)=>[n,S.b[i]]))};};
+async function copy(S){if(isTake(S)){const s=JSON.stringify({take:{...S,beats:S.beats.map((b,i)=>{const{S:_,...q}=b;return{...q,...v38Of(beatS(S,i))};})}});
+    if(await clip2(s)){say(['Copied. v38 reads each beat\u2019s gait and timing.','It can\u2019t read the beats as one take, objects or body yet.']);$('keep').textContent='Copied';setTimeout(()=>view&&label(),1200);}else say([s,'Copy was blocked.']);return;}
+  const o={};E.axes.forEach((a,i)=>o[a.name]=r4(a.min+(a.max-a.min)*S.u[i]));const names=E.body||['lean','chest','hips','shoulders','weight','head','loose','squash','stretch'];
+  const s=JSON.stringify({motion:{gait:S.act,timing:o},pace_mps:r4(E.speedOf?E.speedOf(S.act,S.pace):.35+1.85*S.pace),...(S.stop?{stop:S.stop}:{}),body:Object.fromEntries(names.map((n,i)=>[n,S.b[i]]))});
+  if(await clip2(s)){say(['Copied. v38 reads gait and timing.','It can\u2019t read pace, stop or body yet.']);$('keep').textContent='Copied';setTimeout(()=>view&&label(),1200);}else say([s,'Copy was blocked.']);}
+
+/* ---------- the view: side, three-quarter, front ---------- */
+const VIEWS=[0,.6,Math.PI/2],VNAME=['side','three-quarter','front'];let yaw=0,yawTo=0,grab=null;
+const nearest=y=>VIEWS.reduce((a,b)=>Math.abs(b-y)<Math.abs(a-y)?b:a);
+function turn(y){yawTo=y;const i=VIEWS.indexOf(y);$('turn').setAttribute('aria-label','View: '+VNAME[i]);$('e1').setAttribute('cx',[22,21,18][i]);$('e2').setAttribute('cx',[22,14,10][i]);if(still.matches)yaw=y;dirty=true;}
+$('turn').onclick=()=>turn(VIEWS[(VIEWS.indexOf(yawTo)+1)%3]);
+big.onpointerdown=e=>{if(e.button)return;grab={x:e.clientX,y:yaw,t:now()};big.setPointerCapture(e.pointerId);};
+big.onpointermove=e=>{if(!grab||!view)return;yaw=yawTo=clamp(grab.y+(e.clientX-grab.x)/Math.min(300,wallR().width*.6)*Math.PI/2,0,Math.PI/2);dirty=true;};
+big.onpointerup=big.onpointercancel=()=>{if(!grab)return;grab=null;turn(nearest(yaw));};
+addEventListener('keydown',e=>{if(sheet){if(e.key==='Escape')$('pback').click();return;}if(pair){if(e.key==='Escape')stopPair();else if(!pair.done&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();answer(e.key==='ArrowLeft');}return;}
+  if(!view)return;if(e.key==='Escape')return $('back').click();const d=step(e.key);if(d){e.preventDefault();move(view.src==='wall'?d:Math.sign(d));}});
+
+/* ---------- the trail: every wall, as a path he walked ---------- */
+let NX=54,NY=60;const wideScreen=matchMedia('(min-width:820px)'),trail=$('trail'),strip=$('keeps');let map=[];
+function drawTrail(){
+  [NX,NY]=wideScreen.matches?[80,92]:innerHeight<700?[48,52]:[54,60];
+  const kids=new Map();for(const n of nodes.values()){const p=nodes.has(n.parent)?n.parent:'';(kids.get(p)||kids.set(p,[]).get(p)).push(n);}
+  for(const k of kids.values())k.sort((a,b)=>a.t-b.t);
+  map=[];let lanes=0,wide=0;const flags=new Set(kept().map(k=>k.node)),todo=(kids.get('')||[]).map(n=>({n,x:0,p:null})).reverse();
+  while(todo.length){const q=todo.pop();q.y=q.p&&!q.p.used?q.p.y:lanes++;if(q.p)q.p.used=true;q.flag=flags.has(q.n.id);wide=Math.max(wide,q.x);map.push(q);
+    (kids.get(q.n.id)||[]).slice().reverse().forEach(n=>todo.push({n,x:q.x+1,p:q}));}
+  const old=new Map([...trail.querySelectorAll('button')].map(b=>[b.dataset.id,b]));let here;
+  map.forEach((q,i)=>{let b=old.get(q.n.id);if(!b){b=document.createElement('button');b.dataset.id=q.n.id;b.onclick=()=>comeBack(b.dataset.id);trail.append(b);}old.delete(q.n.id);
+    b.style.cssText='width:'+NX+'px;height:'+NY+'px;left:'+(10+q.x*NX)+'px;';b.style.top=q.y*NY+2+'px';b.setAttribute('aria-label','Wall '+(i+1)+(q.n.text?', '+q.n.text:'')+(q.flag?', has a keep':''));
+    if(q.n.id===cur){b.setAttribute('aria-current','true');here=q;}else b.removeAttribute('aria-current');});
+  old.forEach(b=>b.remove());
+  let end=trail.querySelector('i');if(!end)trail.append(end=document.createElement('i'));end.style.cssText='position:absolute;width:10px;height:1px;left:'+(20+(wide+1)*NX)+'px;top:'+(lanes*NY+5)+'px';
+  trail.style.setProperty('--th',Math.min(lanes,innerHeight<700?1.25:2.25)*NY+8+'px');
+  if(here)requestAnimationFrame(()=>trail.scrollTo({left:here.x*NX-trail.clientWidth*.55,top:here.y*NY-(trail.clientHeight-NY)/2,behavior:still.matches?'auto':'smooth'}));
+  dirty=true;
+}
+function comeBack(id){if(dragging)return;stale=false;if(waiting)waiting.cut();ask++;drop();if(live){live=null;T.value='';fit();if(id===cur){goTo(id);note(lineOf(nodes.get(id))||'Tap one. Or say it.');}}document.body.classList.remove('wait');if(view)close();if(id===cur)return;const n=nodes.get(id);signal('came back',centre(n),n);acted=true;goTo(id);note(lineOf(n)||(n.parent?'Back on this path.':'The first wall.'),n.note?'Back on this path.':'');}
+let kset=new Set();
+function drawKeeps(){const k=kept();kset=new Set(k.map(q=>keyOf(sOf(q))));strip.hidden=!k.length;strip.replaceChildren(...k.map((x,i)=>{const b=document.createElement('button');b.setAttribute('aria-label','Kept walk '+(i+1));b.onclick=()=>{if(view)close();open('keep',i,b);};return b;}));strip.scrollLeft=1e5;dirty=true;}
+trail.onscroll=strip.onscroll=()=>dirty=true;$('holds').addEventListener('wheel',e=>{if(!e.deltaX)e.currentTarget.scrollLeft+=e.deltaY;},{passive:true});
+function restore(){
+  drawKeeps();drawPark();const real=[...nodes.values()].filter(n=>n.saved);
+  if(!acted&&real.length){for(const n of nodes.values())if(!n.saved)nodes.delete(n.id);
+    let c;try{c=localStorage.getItem(LS+'.cur');}catch(e){}const n=nodes.get(c)||real.reduce((a,b)=>b.t>a.t?b:a);if(cur!==n.id){goTo(n.id);note(lineOf(n)||'Where you left off.');}}
+  drawTrail();
+}
+
+/* ---------- teach it your eye ---------- */
+let pairs=null;
+async function loadPairs(){if(pairs)return pairs;try{const r=await fetch('pairs.json');if(!r.ok)throw 0;const j=await r.json(),a=Array.isArray(j)?j:j.pairs;
+  pairs=a.map((p,i)=>({id:String(p.id??i),a:p.a?.u||p.a||p[0],b:p.b?.u||p.b||p[1]})).filter(p=>nums(p.a,6)&&nums(p.b,6));}catch(e){pairs=null;}return pairs;}
+async function startPair(){if(live){live=null;drop();T.value='';fit();goTo(cur);}await loadPairs();pair={i:0,done:false};app.classList.add('away');$('pair').hidden=false;nextPair();$('stop').focus({preventScroll:true});}
+const answered=id=>eye.get('pair-'+id);
+function nextPair(){
+  const n=pairs?pairs.length:0,i=n?pairs.findIndex(p=>!answered(p.id)):-1;pair.done=i<0;pair.i=i;pair.w=i<0?null:[{S:full(pairs[i].a)},{S:full(pairs[i].b)}];if(n&&pairs[i+1])walkOf(pairs[i+1].a),walkOf(pairs[i+1].b);pair.t=now();
+  $('ph').textContent=!n?'No pairs here yet.':i<0?'Done. All '+n+' answered.':'Same walk, or different?';$('stop').textContent=i<0?'Back':'Stop';
+  $('pm').textContent=i<0?'':(i+1)+' of '+n+'. Stop any time, it picks up here. '+$('log').textContent;$('pb').style.visibility=i<0?'hidden':'';
+  $('ticks').replaceChildren(...(pairs||[]).map(p=>{const t=document.createElement('i'),a=answered(p.id);if(a)t.className=a.same?'s':'d';return t;}));dirty=true;
+}
+function answer(yes){if(!pair||pair.done||now()-pair.t<250)return;const p=pairs[pair.i],id='pair-'+p.id,d={pair:p.id,a:p.a,b:p.b,same:yes,t:Date.now()};eye.set(id,{...d,id});save('eye',id,d);nextPair();}
+function stopPair(){pair=null;$('pair').hidden=true;app.classList.remove('away');$('teach').focus({preventScroll:true});dirty=true;}
+$('guess').onclick=()=>E&&guessWall();$('teach').onclick=()=>E&&startPair();$('stop').onclick=stopPair;$('same').onclick=()=>answer(true);$('diff').onclick=()=>answer(false);
+
+/* ---------- inside GeoV: the page becomes a way to make or change one clip. Only a message from the page around it turns this on ---------- */
+let film=null,begin,hired=null;const started=new Promise(r=>begin=r);
+// Safari can say a message came from the window that hears it. So GeoV hands over a key with 'open', and every message after that carries it
+const tell=m=>film&&film.to.postMessage({...m,key:film.key},film.at);
+addEventListener('message',e=>{const d=e.data;if(!d||parent===window||e.source!==parent&&!(film&&film.key&&d.key===film.key))return;
+  if(d.wander==='kb'&&film){document.body.classList.toggle('kb',!!d.up);dirty=true;}
+  if(d.wander==='open'&&!film){film={to:parent,at:e.origin&&e.origin!=='null'?e.origin:'*',edit:!!(goodTake(d.K)||d.S),key:d.key};
+    document.body.classList.add('film');$('use').hidden=$('leave').hidden=false;$('use').textContent=film.edit?'Update clip':'Add to film';T.placeholder='Say what he does';
+    started.then(()=>openClip(d)).catch(x=>{console.warn(String(x&&x.stack||x));note('That clip did not open here.','It is safe in the film.');}).then(()=>tell({wander:'ready'}));}});
+async function openClip(d){
+  if(Number.isFinite(d.view))turn(nearest(d.view));
+  if(!film.edit){   // a new clip starts from the opening wall, or his words would change the last take. The trail keeps the rest
+    if(!acted&&nodes.get(cur)&&nodes.get(cur).kind!=='start'){acted=true;let n=[...nodes.values()].find(n=>n.kind==='start');
+      if(!n){const w=Array.from({length:16},(_,i)=>({S:full(START.slice(i*6,i*6+6))}));n=addNode({S:w[0].S,reach:.7,walks:w,kind:'start',seed:7,parent:null});n.parent=null;}goTo(n.id);}
+    return note('Say what he does. Tap the one you like.');}
+  acted=true;const X=goodTake(d.K)?deep4(d.K):full(d.S),old=nodes.get(d.node),said=String(d.said||'').slice(0,300);if(view)close();
+  if(old&&keyOf(centre(old))===keyOf(X))goTo(old.id);
+  else{await hired;let w=null;for(let k=0;k<4&&!w;k++){w=await aimWall({X,reach:.35,seed:7+k,final:true}).catch(()=>null);if(!w)await new Promise(r=>setTimeout(r,300));}   // (the wall he left may still be loading, and the newest wall wins)
+    if(!w)w=[await getWalk(X)];visit(addNode({S:X,reach:.35,walks:w,text:said,said,kind:'clip',seed:7,parent:old?old.id:cur}));}
+  note('Your clip is the first one. Say what to change.',said);
+}
+const saidFor=()=>{const out=[];let on=true;const add=t=>{t=(t||'').trim();if(t&&out[0]!==t)out.unshift(t);};
+  if(live&&live.text){add(live.text);on=live.on;}
+  for(let n=nodes.get(cur);n&&on;n=nodes.get(n.parent)){if(n.kind==='clip'){if(!out.length)add(n.text);break;}add(n.text);if(n.text)on=!!n.on;}return out.join('; ').slice(-400);};
+// Add to film waits until the wall on the screen is the wall for his words
+const ready=()=>!stale&&!due&&!wandering&&!waiting&&(!live||live.in);
+function gate(){const b=$('use'),yes=ready(),say=yes?film.edit?'Update clip':'Add to film':stale?'Old wall':'One moment';if(b.textContent!==say){b.textContent=say;b.disabled=!yes;}}
+$('use').onclick=()=>{if(!film||!view||!ready())return;const X=sNow();view.took=true;signal('grabbed',X);tell({wander:'use',...(isTake(X)?{K:X}:{S:X}),said:saidFor(),view:yawTo,fps:E.fps,node:cur});};
+$('leave').onclick=()=>tell({wander:'close'});
+
+/* ---------- one canvas, one loop ---------- */
+let C={};const wallR=()=>$('wall').getBoundingClientRect(),ease=t=>1-(1-clamp(t))**3;
+function theme(){const s=getComputedStyle(document.documentElement);for(const k of['bg','wall','wall2','floor','floor2','pool','ink','soft','shirt','flag','skin','limb','trail','line','mark'])C[k]=s.getPropertyValue('--'+k).trim();
+  C.o={ink:C.limb,skin:C.skin,shirt:C.shirt,dark:C.limb,ground:null,treadmill:true};dirty=true;}
+theme();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+function size(){const d=Math.min(3,devicePixelRatio||1),w=innerWidth,h=innerHeight;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px';}cx.setTransform(d,0,0,d,0,0);dirty=true;}
+addEventListener('resize',()=>{size();if(nodes.size)drawTrail();});size();new ResizeObserver(()=>dirty=true).observe($('wall'));
+if(window.visualViewport){const vv=visualViewport,k=()=>{const up=innerHeight-vv.height>120;document.body.classList.toggle('kb',up);document.documentElement.style.setProperty('--h',up?vv.height+'px':'100%');if(up)scrollTo(0,0);dirty=true;};vv.addEventListener('resize',k);}
+
+const rect=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(x,y,w,h);};
+const spot=(x,y,w,c)=>{cx.fillStyle=c;cx.beginPath();cx.ellipse(x,y,w,w*.2,0,0,7);cx.fill();};
+// a strip of stage: back wall, then floor
+const HOR=.7,FEET=.9;
+function stage(x,y,w,h,alt){rect(x,y,w,h*HOR+1,alt?C.wall2:C.wall);rect(x,y+h*HOR,w,h*(1-HOR),alt?C.floor2:C.floor);}
+const tall=(wd,h)=>Math.min(h*.82,wd*(pair?1.5:1.45));
+// a run or a hop leaves the floor: the whole wall shrinks together just enough that no head is cut, so sizes stay comparable
+const tops=new WeakMap(),topOf=w=>{let t=tops.get(w);if(t===undefined){t=1.2;if(w.T)for(let i=7;i<w.T.length;i+=12)t=Math.max(t,w.T[i]/100+HEADR);tops.set(w,t);}return t;},HEADR=.155;
+const room=(list,wd,h)=>{const t=Math.max(1.2,...list.map(w=>w&&w.J&&!w.K?topOf(w):0));return Math.min(tall(wd,h),h*(FEET-.04)*1.2/(.97*t));};
+// marks on the floor slide back at this walk's own speed, so a planted foot reads as planted
+function floorMarks(k,x,y,w,h,bh,f,turned=0){const c=Math.cos(turned);if(!k||!k.J||!k.loop||c<.3)return;const L=k.loop,F=k.root.length/3-1,at=g=>k.root[Math.min(F,g)*3],g=L.a+(f%L.P+L.P)%L.P,m=bh*.97/1.2*c,gone=Math.floor(f/L.P)*(at(L.a+L.P)-at(L.a))+at(g)-at(L.a);
+  const gap=.36*m,o=((w/2-gone*m)%gap+gap)%gap,b=Math.max(1.5,bh*.012);cx.fillStyle=C.mark;for(let q=x+o-gap;q<x+w;q+=gap){const l=Math.max(q,x),e=Math.min(q+gap*.36,x+w);if(e>l)cx.fillRect(l,y+h*FEET+bh*.035,e-l,b);}}
+function fig(w,x,y,wd,h,f,lit,a=1,bh=tall(wd,h),turned=0){
+  if(w&&!w.J)w=walkOf(xOf(w));if(!w)return;if(w.K)return figTake(w,((f%(w.frames+REST))+w.frames+REST)%(w.frames+REST),x,y,wd,h,bh,turned,a,lit);
+  const fy=y+h*FEET;
+  if(lit)spot(x+wd/2,fy,Math.min(wd*.46,bh*.4),C.pool);
+  cx.globalAlpha=a;const lg=bh>150;C.o.yaw=turned;
+  if(lg){cx.save();cx.transform(1,1e-7,0,1,0,0);}   // large: an unnoticeable skew makes engine.js draw him fresh instead of from its cached picture, which can crop the head outline
+  E.draw(cx,w,f,{x,y:fy-bh,w:wd,h:bh},C.o);if(lg)cx.restore();cx.globalAlpha=1;
+}
+// a take: the camera goes with him, a little behind and smoothed, so his own speeding up still shows; the box is cut to the tile
+const camOf=(()=>{const m=new WeakMap();return w=>{let c=m.get(w);if(c)return c;const n=w.frames,r=i=>w.root[Math.max(0,Math.min(n-1,i))*3];c=new Float32Array(n);for(let i=0;i<n;i++){let s=0;for(let k=-9;k<=9;k++)s+=r(i+k);c[i]=s/19;}m.set(w,c);return c;};})();
+// the engine says how small the take must be for its highest jump and its deepest drop to fit; the floor moves up to make room below
+function frameOf(w,x,y,wd,h,bh){const fy=y+h*FEET;if(!E.frameFor)return{y:fy-bh,h:bh};const drop=w.bounds&&w.bounds.y0<-.01,a={x,y:y+h*.03,w:wd,h:h*(drop?.95:FEET-.03)},q=E.frameFor(w,a),k=q===a?bh:Math.min(bh,q.h),low=q===a||shade<0?fy:q.y+q.h;return{y:low-k,h:k};}
+let shade=0;                                                       // which of the two row tones the tile being drawn stands on
+function figTake(w,t,x,y,wd,h,bh,turned,a=1,lit=false,as=null){
+  t=Math.min(w.frames-1,t);const Q=frameOf(w,x,y,wd,h,bh),rise=Q.y+Q.h-(y+h*FEET);bh=Q.h;if(Math.abs(rise)>.5&&shade>=0){cx.save();cx.beginPath();cx.rect(x,y,wd,h);cx.clip();rect(x,y,wd,h,shade?C.wall2:C.wall);rect(x,y+h*HOR+rise,wd,h,shade?C.floor2:C.floor);cx.restore();}const i=Math.floor(t),c=camOf(w),cam=c[i]+(c[Math.min(w.frames-1,i+1)]-c[i])*(t-i),m=bh*.97/1.2,fy=y+h*FEET+rise,q=Math.cos(turned),box={x:x-cam*m*q,y:fy-bh,w:wd,h:bh};
+  cx.save();cx.beginPath();cx.rect(x,y,wd,h);cx.clip();cx.globalAlpha=a;if(lit)spot(x+wd/2,fy,Math.min(wd*.46,bh*.4),C.pool);
+  C.o.yaw=turned;C.o.treadmill=false;if(E.drawWorld)E.drawWorld(cx,w,t,box,{...C.o,floor:C.floor,ground:null,wall:C.wall,mark:C.mark,deep:C.floor2});
+  cx.transform(1,1e-7,0,1,0,0);if(as){const g=w.root[i*3]*m*q;E.draw(cx,as,0,{...box,x:box.x+g},C.o);}else E.draw(cx,w,t,box,C.o);if(E.drawWorld)E.drawWorld(cx,w,t,box,{...C.o,wall:C.wall,front:true});C.o.treadmill=true;cx.restore();
+}
+// one figure of the live wall
+function figCast(p,x,y,wd,h,bh,lit,turned){
+  const w=newest(p);if(w.K){const t=beatAt(w,p.tau).t;return figTake(w,t,x,y,wd,h,bh,turned,1,lit,p.mix.length>1&&canMix(w)&&!(w.props&&w.props.length)?mixed(p):null);}
+  const c=Math.cos(turned),fy=y+h*FEET,m=bh*.97/1.2*c;
+  if(c>.3){const gap=.36*m,o=((wd/2-p.dist*m)%gap+gap)%gap,b=Math.max(1.5,bh*.012);cx.fillStyle=C.mark;for(let q=x+o-gap;q<x+wd;q+=gap){const l=Math.max(q,x),e=Math.min(q+gap*.36,x+wd);if(e>l)cx.fillRect(l,fy+bh*.035,e-l,b);}}
+  if(lit)spot(x+wd/2,fy,Math.min(wd*.46,bh*.4),C.pool);C.o.yaw=turned;const lg=bh>150,box={x,y:fy-bh,w:wd,h:bh};if(lg){cx.save();cx.transform(1,1e-7,0,1,0,0);}
+  if(p.mix.length>1&&p.mix.every(q=>canMix(q.w))){C.o.treadmill=false;E.draw(cx,mixed(p),0,box,C.o);C.o.treadmill=true;}else E.draw(cx,w,strideAt(w,p.phi).t,box,C.o);
+  if(lg)cx.restore();
+}
+let big0=0,bigT=0;const roomy=(b,t)=>{const k=bigT&&t-bigT<400?1-Math.exp(-(t-bigT)/90):1;bigT=t;big0=big0?big0+(b-big0)*k:b;if(Math.abs(big0-b)<.3)big0=b;else dirty=true;return big0;};   // sizes ease too
+// an animator's ring beside the head of a walk with something wrong; heavier when it is further over
+function ring(w,x,y,q){const f=faultsOf(w);if(!f||!f.length)return;const over=Math.max(...f.map(e=>e.over||1.5));cx.strokeStyle=C.flag;cx.lineWidth=over>2.5?3:1.6;cx.beginPath();cx.ellipse(x,y,q,q*.82,-.4,.3,6.9);cx.stroke();}
+function pennant(x,y,s){cx.strokeStyle=C.ink;cx.lineWidth=s*.14;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x,y-s*1.5);cx.stroke();cx.fillStyle=C.flag;cx.beginPath();cx.moveTo(x,y-s*1.5);cx.lineTo(x+s,y-s*1.12);cx.lineTo(x,y-s*.74);cx.fill();}
+function clip(r,fn){cx.save();cx.beginPath();cx.rect(r.left,r.top,r.width,r.height);cx.clip();fn();cx.restore();}
+
+function paint(t){
+  const f=Math.floor(clock*E.fps);cx.clearRect(0,0,innerWidth,innerHeight);if(sheet)return;
+  if(pair){const r=$('ps').getBoundingClientRect();if(!pair.w)return stage(r.left,r.top,r.width,r.height);
+    const g=6,w=(r.width-g)/2;pair.w.forEach((k,i)=>{const x=r.left+i*(w+g);stage(x,r.top,w,r.height,i);clip({left:x,top:r.top,width:w,height:r.height},()=>{floorMarks(walkOf(xOf(k)),x,r.top,w,r.height,tall(w,r.height),f);fig(k,x,r.top,w,r.height,f);});});return;}
+  const R=wallR(),[nc,nr]=grid(shown.length),tw=R.width/nc,th=R.height/nr;
+  const op=view?ease((t-view.t)/(still.matches?1:280)):0,cl=shut?ease((t-shut.t)/220):1;if(cl>=1)shut=null;
+  clip(R,()=>{if(op>=1)return;const bh=roomy(room(shown,tw,th),t);
+    for(let i=0;i<nr;i++)stage(R.left,R.top+i*th,R.width,th,i%2);
+    for(let i=0;i<shown.length;i++){const x=R.left+i%nc*tw,y=R.top+(i/nc|0)*th;shade=(i/nc|0)%2;if(cast[i])figCast(cast[i],x,y,tw,th,bh,!i,yaw);
+      const q=Math.min(5.5,th*.06);ring(shown[i],x+tw-q-6,y+q+6,q);if(shown[i]&&kset.has(keyW(shown[i])))pennant(x+tw*.12,y+th*FEET,Math.min(14,th*.15));}
+  });
+  shade=-1;   // (the trail and the keeps: no camera lift)
+  // trail
+  if(trail.clientHeight){const r=trail.getBoundingClientRect(),ox=r.left-trail.scrollLeft+10,oy=r.top-trail.scrollTop+2;
+    clip(r,()=>{rect(r.left,r.top,r.width,r.height,C.trail);const g=NY/52,px=q=>ox+q.x*NX+NX/2,py=q=>oy+q.y*NY+NY-6;
+      cx.lineCap='round';for(const q of map){if(!q.p)continue;const a=px(q.p),b=py(q.p),x=px(q),y=py(q);cx.strokeStyle=C.line;cx.lineWidth=5*g;cx.beginPath();cx.moveTo(a,b);if(y===b)cx.lineTo(x,y);else{cx.bezierCurveTo(a+NX*.45,b,a+NX*.1,y,a+NX*.7,y);cx.lineTo(x,y);}cx.stroke();}
+      for(const q of map){const x=px(q),y=py(q);if(x<r.left-NX||x>r.right+NX||y<r.top||y>r.bottom+NY)continue;const on=q.n.id===cur;
+        spot(x,y,(on?21:9)*g,on?C.pool:C.line);fig(walkOf(centre(q.n)),x-NX/2,y-46*g*FEET,NX,46*g,on?f:(q.x*17+q.y*29)%E.frames,false,on?1:.6);if(q.flag)pennant(x+14*g,y,11*g);}
+    });}
+  if(!strip.hidden&&strip.clientHeight){const r=strip.getBoundingClientRect();stage(r.left,r.top,r.width,r.height);clip(r,()=>{const l=kept();[...strip.children].forEach((b,i)=>{const q=b.getBoundingClientRect();if(q.right>r.left&&q.left<r.right)fig(walkOf(sOf(l[i])),q.left,q.top,q.width,q.height,f,view&&view.src==='keep'&&view.i===i,1,room([walkOf(sOf(l[i]))],q.width,q.height));});});}
+  shade=0;
+  // one walk, over the wall
+  if(view){if(view.slide){const s=ease((t-view.slide.t)/(still.matches?1:240));view.off=view.slide.from*(1-s);if(s>=1){view.off=0;view.slide=null;}}
+    large(view.list,view.i,view.from,op,view.off,f,R);}
+  else if(shut&&shut.el.isConnected)large([shut.w],0,shut.el.getBoundingClientRect(),1-cl,0,f,R);
+}
+function large(list,i,a,k,off,f,R){shade=0;const m=(p,q)=>p+(q-p)*k,x=m(a.left,R.left),y=m(a.top,R.top),w=m(a.width,R.width),h0=m(a.height,R.height),cur1=list[i]&&(list[i].J?list[i]:walkOf(xOf(list[i]))),timed=view&&cur1&&cur1.K&&cur1.beats,h=h0-(timed?strip2*k:0);
+  clip({left:x,top:y,width:w,height:h0},()=>{stage(x,y,w,h);const bh=room([cur1],w,h);
+    for(const d of[-1,0,1]){const q=list[i+d];if(!q||d&&!off)continue;const slot=view?view.src==='wall'&&cast[i+d]&&newest(cast[i+d])===q||view.live&&cast[i+d]?cast[i+d]:null:cast.find(p=>p&&newest(p)===q);
+      let p=slot;if(!p&&!d&&cur1&&view){if(!view.solo||newest(view.solo)!==cur1)view.solo={mix:[{w:cur1,a:1}],phi:0,tau:0,hold:0,dist:0,only:beat};p=view.solo;}
+      if(p)figCast(p,x+off+d*w,y,w,h,room([newest(p)],w,h),true,yaw);else fig(q,x+off+d*w,y,w,h,f,true,1,bh,yaw);}
+    if(timed)band(cur1,showing(),x,y+h,w,strip2*k);});}
+// the beats: the line is how high his hips are, drawn from the take itself; the dot is now
+let t0scroll=-1;$('beats').onscroll=()=>dirty=true;
+function band(w,p,x,y,wd,h){rect(x,y,wd,h,C.trail);const bs=w.beats,el=$('beats').children,n=bs.length;if(el.length!==n)return;let lo=1e9,hi=-1e9;for(let i=0;i<w.frames;i++){const v=w.T[i*12+1];lo=Math.min(lo,v);hi=Math.max(hi,v);}const sp=Math.max(14,hi-lo),Y=i=>y+h*(strip2>60?.62:.52)-(w.T[Math.min(w.frames-1,Math.round(i))*12+1]-lo)/sp*h*(strip2>60?.3:.36);
+  const box=$('beats'),e0=p&&beatAt(w,p.tau),b0=e0&&el[e0.i];if(b0&&box.scrollWidth>box.clientWidth+1&&beat==null&&t0scroll!==e0.i){t0scroll=e0.i;box.scrollLeft=b0.offsetLeft-box.clientWidth*.35;}
+  let l=x-box.scrollLeft;for(let j=0;j<n;j++){const q=el[j].offsetWidth,b=bs[j];if(beat===j)rect(l,y,q,h,C.pool);if(pinned.has(j))rect(l+3,y+h-4,q-6,4,C.shirt);if(j){cx.fillStyle=C.line;cx.fillRect(l-1,y+6,2,h-12);}
+    cx.strokeStyle=C.ink;cx.lineWidth=2.5;cx.lineJoin='round';cx.beginPath();for(let k=0;k<=12;k++){const X=l+q*k/12,v=Y(b.from+(b.to-b.from)*k/12);k?cx.lineTo(X,v):cx.moveTo(X,v);}cx.stroke();
+    if(p){const e=beatAt(w,p.tau);if(e.i===j){const u=p.tau>=n?1:p.tau-j,X=l+q*u;cx.fillStyle=C.flag;cx.beginPath();cx.arc(X,Y(e.t),5.5,0,7);cx.fill();}}l+=q;}}
+let fr=-1,onPaint=null;
+function loop(t){requestAnimationFrame(loop);if(film)gate();const dt=Math.min(.1,(t-last)/1000);last=t;if(document.hidden||!E)return;if(playing)clock+=dt;if(!grab&&yaw!==yawTo){yaw+=(yawTo-yaw)*Math.min(1,dt*12);if(Math.abs(yaw-yawTo)<.01)yaw=yawTo;dirty=true;}
+  const f=Math.floor(clock*E.fps);if(f===fr&&!dirty&&!shut&&!(view&&(view.slide||t-view.t<320)))return;const ticks=fr<0?0:Math.min(8,f-fr);fr=f;dirty=false;for(let i=0;i<shown.length;i++){const p=cast[i];if(p){stepCast(p,ticks,dt);if(p.mix.length>1)dirty=true;}}if(view&&view.solo)stepCast(view.solo,ticks,dt);const t0=now();paint(t);if(onPaint){window.WANDER_TEST&&WANDER_TEST.ms.push(now()-t0);onPaint(t);}}
+$('pause').onclick=()=>{playing=!playing;$('pause').setAttribute('aria-label',playing?'Pause the walks':'Play the walks');$('pi').setAttribute('d',playing?'M4 2h5v18H4zM13 2h5v18h-5z':'M5 1l15 10L5 21z');};
+
+/* ---------- start ---------- */
+const START=[0.38,0.3,0.4,0.22,0.15,0.3,0.512,0.56,0.308,0.33,0.269,0.642,0.348,0.394,0.284,0.578,0.194,0.348,0.386,0.178,0.263,0.515,0.59,0.3,0.367,0.286,0.629,0.547,0.392,0.68,0.709,0.367,0.548,0.392,0.243,0.609,0.665,0.78,0.515,0.454,0.246,0.414,0.584,0.697,0.503,0.577,0.564,0.267,0.521,0.506,0.125,0.67,0.368,0.452,0.81,0.342,0.194,0.237,0.123,0.376,0.593,0.643,0.32,0.206,0.663,0.789,0.377,0.232,0.446,0.175,0.491,0.49,0.396,0.124,0.792,0.144,0.689,0.11,0.16,0.533,0.572,0.144,0.319,0.191,0.151,0.587,0.755,0.516,0.22,0.381,0.232,0.67,0.768,0.392,0.613,0.528];
+const have=()=>typeof WanderEngine!=='undefined'&&typeof WanderFeel!=='undefined'&&typeof WanderWords!=='undefined'&&WanderEngine&&WanderFeel&&WanderWords;
+if(!have())await new Promise(r=>{const s=document.createElement('script');s.src='mock.js';s.onload=s.onerror=r;document.body.append(s);});
+if(!have())return note('The walks did not load.','Reload the page.');
+try{E=await WanderEngine.create({warm:false});}catch(e){console.error(e);return note('The walks did not start.','Reload the page.');}
+try{const l=JSON.parse(localStorage.getItem(LS+'.locks')||'[]');setLocks(Object.fromEntries(HOLD.filter(k=>l.includes(k)).map(k=>[k,true])));}catch(e){}
+for(const k of['nodes','keeps','eye','parked','solved'])for(const id in box[k])take(k,id,box[k][id]);
+drawKeeps();requestAnimationFrame(loop);hired=hire();openDb();
+if(window.WANDER_TEST)window.WANDER_TEST={get cast(){return cast;},get shown(){return shown;},get atlas(){return!!A;},get due(){return due;},get gen(){return G;},ms:[],get crew(){return crew.length;},get clock(){return clock;},set paint(f){onPaint=f;},noAtlas(){A=null;}};
+if(nodes.size){await hired;restore();begin();}
+else{ // the opening wall is a real fold, kept here as numbers; each walk steps in as soon as it is planned
+  const walks=[],U=START;for(let i=0;i<16;i++)walks.push({S:full(U.slice(i*6,i*6+6))});
+  const n=addNode({S:walks[0].S,reach:.7,walks,kind:'start',seed:7,parent:null});cur=shownFor=n.id;shown=walks.map(()=>null);setDial(.7);drawTrail();const first=fill(walks.map(w=>w.S),++G);begin();await first;
+}
+})();
+</script>
+</body>
+</html>
