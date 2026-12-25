@@ -9,7 +9,12 @@
 <meta name="apple-mobile-web-app-title" content="GeoV">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="geov-icon-180.png">
-<title>GeoV Studio V30 — make your movie</title>
+<title>GeoV Studio — make your movie</title>
+<meta name="description" content="Make a cartoon in your browser. Say what a character does, pick a take, draw on him, export. Free, no account.">
+<meta property="og:title" content="GeoV Studio">
+<meta property="og:description" content="Make a cartoon in your browser. Say what a character does, pick a take, draw on him, export. Free, no account.">
+<meta property="og:image" content="https://sfdimarco.github.io/geov/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
     --cyan:   #00E5FF;
@@ -14142,20 +14147,16 @@ checkEngine();
   if (!known) {
     $('who-overlay').classList.add('open');
     setTimeout(() => $('who-name').focus(), 200);
-  } else if (!sawTour && !tourMissing) {
-    openTour(true);
   } else {
     openHome();
   }
-  // first-ever run: the tour plays once, after they've said who they are
-  $('who-go').addEventListener('click', () => {
-    if (!sawTour) { sawTour = true; setTimeout(() => openTour(true), 150); }
-  });
+  // the tour no longer plays by itself: it is a 3-minute film from August that
+  // predates Say it, Draw on him and the style library. The TOUR button still opens it.
 })();
 // 📉 a past export failed on this device → default to 720p (kid can still pick 1080)
 try { if (localStorage.getItem('geov-export-failed') && touchDevice) $('export-res').value = '720'; } catch (e) {}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-console.log('%c⬡ GeoV Studio v19 — 🏠 HOME + 👤 makers + 🩸 clobber guard · 🗜 cel cache + patch undo · 🧷 PIN/PIVOT · 📎 MY BLOCKS · 🔁 LOOP · 🫸 SQUASH · 🎞 PLANES', 'color:#00E5FF;font-size:16px;font-weight:bold');
+console.log('%c⬡ GeoV Studio — 🏠 HOME + 👤 makers + 🩸 clobber guard · 🗜 cel cache + patch undo · 🧷 PIN/PIVOT · 📎 MY BLOCKS · 🔁 LOOP · 🫸 SQUASH · 🎞 PLANES', 'color:#00E5FF;font-size:16px;font-weight:bold');
 console.log('%cGeoV.rage() → where kids clicked hardest (that\'s the bug list) · GeoV.perf() → cel cache + undo numbers', 'color:#00E676');
 console.log('%cSPACE=play · ←→=frame step (shift=1s) · S=split · DEL=remove · CTRL+Z=undo · wheel=zoom timeline · shift+drag=snap', 'color:#8888a0');
 
