@@ -1482,7 +1482,14 @@
                min-width: 90px; text-align: right; margin-left: 6px; }
   #code-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
   #code-hint b { color: var(--purple); }
-  @media (max-width: 900px) { #code-main { flex-direction: column; } #code-right { width: 100%; max-width: none; } }
+  /* narrow: code on top, picture under it. The line numbers must not stretch the code box to the length of the
+     sketch, or the picture and the play buttons fall off the end. The code scrolls inside its box, the page scrolls past it. */
+  @media (max-width: 900px) {
+    #code-main { flex-direction: column; overflow: hidden auto; }
+    #code-left { flex: 1 0 clamp(190px, 34vh, 460px) !important; width: auto !important; min-height: 0; }   /* !important: a width dragged on a wide screen must not become a height here */
+    #code-hsplit { display: none; }   /* it only pulls sideways, and a scrolling thumb would grab it */
+    #code-right { width: 100%; max-width: none; }
+  }
 
   /* ═══ CAUTION SIGN (passable, on purpose) ═══ */
   #caution-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none; align-items: center; justify-content: center; z-index: 310; }
