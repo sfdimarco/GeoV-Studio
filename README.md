@@ -24,6 +24,10 @@ GeoV Studio is a VFX digital literacy suite for elementary students. Kids at a s
 
 **📦 Take it home** — projects pack into a single `.geos` bundle (a real ZIP with all footage inside) for Drive or AirDrop. Autosave + crash recovery mean a closed tab costs nothing.
 
+## Start with a song
+
+[Song Starter](https://sfdimarco.github.io/GeoV-Studio/song-starter/) turns a song into a GeoV project: pick a song, paste the words, tap along, choose the pictures. Every shot opens as a code clip with sliders. Helping someone with Claude? Give it [the guide](song-starter/FOR_CLAUDE.md).
+
 ## Why it's interesting technically
 
 - **One page, no server.** The entire NLE — compositor, three animation studios, audio mixer, exporter — is a single ~1.2 MB HTML file. Beside it in `lib/` are two vendored libraries (Mediabunny, p5.js), the style library and the walking engine. Copy the folder and it runs.
